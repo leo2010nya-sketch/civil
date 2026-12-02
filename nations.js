@@ -37,13 +37,13 @@
   function plot(s,n,c,d){
     const all=[...s.buildings,...s.neighbors.flatMap(assets)],defs=definitions(),mineral=M()?.mapping[d.id];
     for(let i=0;i<96;i++){
-      const sector=d.housing?Math.PI:d.foodRate?Math.PI/2:d.category==='civic'?-Math.PI/2:0;const a=n.urbanism?.enacted&&!['path','road'].includes(d.id)?sector+((i+n.development.serial*7)*2.399963%1.5)-.75:(i+n.development.serial*7)*2.399963,r=40+(i*31%Math.max(60,Math.min(490,(c.radius||220)+200)-40)),p={x:c.x+Math.cos(a)*r,y:c.y+Math.sin(a)*r},t=sample(s,p);
+      const sector=d.housing?Math.PI:d.foodRate?Math.PI/2:d.category==='civic'?-Math.PI/2:0;const a=n.urbanism?.enacted&&d.id!=='path'?sector+((i+n.development.serial*7)*2.399963%1.5)-.75:(i+n.development.serial*7)*2.399963,r=40+(i*31%Math.max(60,Math.min(490,(c.radius||220)+200)-40)),p={x:c.x+Math.cos(a)*r,y:c.y+Math.sin(a)*r},t=sample(s,p);
       if(p.x<25||p.y<25||p.x>4070||p.y>4070||t.water||d.location==='river'&&t.river>140)continue;
       if(s.settlements.some(h=>Math.hypot(h.x-p.x,h.y-p.y)<600)||s.neighbors.some(q=>q!==n&&q.cities.some(h=>Math.hypot(h.x-p.x,h.y-p.y)<(h.radius||220)+30)))continue;
       if(mineral){const deposit=M().site(s,mineral,p.x,p.y);if(!deposit||M().remaining(s,deposit)<=0)continue;}
       if(d.id==='lumber'&&E().forestRemaining(s,p.x,p.y)<12)continue;
       if(all.some(b=>E().buildingsOverlap({type:d.id,...p,size:1},b))||[s,...s.neighbors].some(n=>n.urbanism?.jobs?.some(j=>j.phase==='demolition'&&E().buildingsOverlap({type:d.id,...p,size:1},{type:j.type,size:j.size,...j.position}))))continue;
-      return p;
+      if(E().buildingTerrain(s,{type:d.id,...p,size:1}).ok)return p;
     }return null;
   }
   function build(s,n,c,type){

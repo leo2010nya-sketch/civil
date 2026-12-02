@@ -11,7 +11,7 @@
   const resourceNames = { food: '粮食', wood: '木材', stone: '石材', treasury: '公共储备' };
   const resourceIcons = { food: 'food', wood: 'wood', stone: 'stone', treasury: 'coin' };
   for(const r of E.resources){resourceNames[r.id]=r.name;resourceIcons[r.id]=r.icon;}
-  const definitionIcons = { house: 'home', sprout: 'food', tree: 'wood', water: 'water', grain: 'food', road: 'compass', hammer: 'build', council: 'policy', stone: 'stone', bridge: 'water', market: 'coin', book: 'report', canal: 'water', forge: 'build', factory: 'industry', health: 'health', power: 'sun', research: 'reform', people: 'people', palisade:'shield',watchtower:'tower',wall:'shield',windmill:'mill',watermill:'mill',warehouse:'warehouse',townhouse:'home',apartment:'apartments',clinic:'health',academy:'report',machineworks:'industry',publicschool:'report',railstation:'rail',steamplant:'industry',estate:'food',defense:'shield',housing:'home',education:'report',storage:'warehouse',transport:'rail',shrine:'culture',temple:'culture',plaza:'people',theater:'culture',printing:'report',museum:'culture',manor:'crown',castle:'tower',guildhall:'build',inn:'home',harbor:'water',fair:'coin',aqueduct:'water',sewer:'water',tram:'rail',taxoffice:'coin',brickhouse:'home',barracks:'war',culture:'culture',crown:'crown',war:'war',bank:'bank',mint:'coin',exchange:'market',postoffice:'post' };
+  const definitionIcons = { house: 'home', sprout: 'food', tree: 'wood', water: 'water', grain: 'food', road: 'compass', hammer: 'build', council: 'policy', stone: 'stone', bridge: 'water', market: 'coin', book: 'report', forge: 'build', factory: 'industry', health: 'health', power: 'sun', research: 'reform', people: 'people', palisade:'shield',watchtower:'tower',wall:'shield',windmill:'mill',watermill:'mill',warehouse:'warehouse',townhouse:'home',apartment:'apartments',clinic:'health',academy:'report',machineworks:'industry',publicschool:'report',railstation:'rail',steamplant:'industry',estate:'food',defense:'shield',housing:'home',education:'report',storage:'warehouse',transport:'rail',shrine:'culture',temple:'culture',plaza:'people',theater:'culture',printing:'report',museum:'culture',manor:'crown',castle:'tower',guildhall:'build',inn:'home',harbor:'water',fair:'coin',aqueduct:'water',sewer:'water',tram:'rail',taxoffice:'coin',brickhouse:'home',barracks:'war',culture:'culture',crown:'crown',war:'war',bank:'bank',mint:'coin',exchange:'market',postoffice:'post' };
   const hasCurrency = () => E.hasCurrency ? E.hasCurrency(state) : !!state.currency?.adopted;
   const modeName = s => s.startMode==='governance'?'执政模式':s.startMode === 'city' ? '继承模式' : '开拓模式';
   const civicIcon = d => d.icon === 'market' && !hasCurrency() ? 'compass' : definitionIcons[d.icon] || 'build';
@@ -49,7 +49,6 @@
     },
     onBuild(point) {
       if (!inGame || !placement) return;
-      if (!point.valid) { feedback('此处暂不能建设', '请选择已经探索的陆地。桥梁可以跨越河流。'); return; }
       let result;
       if (placement.type === 'settlement') { settlementDialog(point.x,point.y); return; }
       else result = E.build(state, placement.type, point.x, point.y, placement.size);
@@ -200,6 +199,7 @@
     if (!panel || !inGame) return;
     if(state.startMode==='governance'&&['build','automation','war','trade'].includes(panel))panel='cabinet';
     const el = $('detailPanel');
+    el.dataset.officePanel=panel;
     unlockSignature = [...E.buildings, ...E.policies].map(d => E.available(state, d).ok ? '1' : '0').join('');
     el.classList.remove('hidden');
     el.classList.toggle('policy-workbench',panel==='policy');
@@ -757,7 +757,7 @@
     else if (e.key.toLowerCase() === 'b') openPanel('build');
     else if (e.key.toLowerCase() === 'p') openPanel('policy');
     else if (e.key.toLowerCase() === 'r') openPanel('report');
-    else if (e.key.toLowerCase() === 'e') $('exploreButton').click();
+    else if (e.key.toLowerCase() === 'e' && $('residence').classList.contains('hidden')) $('exploreButton').click();
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(true); lastFrame = 0; } });
   window.addEventListener('beforeunload', () => persist(true));

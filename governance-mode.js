@@ -13,11 +13,11 @@
     for(const c of s.settlements){const homes=s.buildings.filter(b=>b.settlementId===c.id&&b.type==='townhouse');for(const b of homes){b.type='brickhouse';b.housingOverride=Math.ceil(c.population*1.15/Math.max(1,homes.length));}
       const fields=s.buildings.filter(b=>b.settlementId===c.id&&b.type==='estate'),fertility=fields.reduce((v,b)=>v+(root.CivilTerrain.sample(b.x,b.y,s.seed,s.geographyVersion).foodFactor||1),0);for(const b of fields)b.outputMultiplier=c.population*.44/Math.max(1,fertility*220);
     }
-    const replace={manor:'factory',castle:'hospital',school:'publicschool',path:'road',forge:'machineworks'};
-    for(const b of s.buildings)if(replace[b.type]){const candidate={...b,type:replace[b.type]};if(!s.buildings.some(o=>o!==b&&E.buildingsOverlap(candidate,o)))b.type=candidate.type;}
+    const replace={manor:'factory',castle:'hospital',school:'publicschool',forge:'machineworks'};
+    for(const b of s.buildings)if(replace[b.type]){const candidate={...b,type:replace[b.type]};if(E.buildingTerrain(s,candidate).ok&&!s.buildings.some(o=>o!==b&&E.buildingsOverlap(candidate,o)))b.type=candidate.type;}
     // Upgrade compatible footprints; search spare land for essential modern services.
     for(const type of ['factory','bank','publicschool','hospital','taxoffice','steamplant','sewer'])if(!s.buildings.some(b=>b.type===type)){
-      const c=s.settlements[0];for(let i=0;i<2000;i++){const a=i*2.399963,r=40+i*19%470,b={id:'modern-'+(++s.buildingSerial),type,x:c.x+Math.cos(a)*r,y:c.y+Math.sin(a)*r,size:1,status:'complete',progress:100,settlementId:c.id};if(b.x<30||b.y<30||b.x>4066||b.y>4066||root.CivilTerrain.sample(b.x,b.y,s.seed,s.geographyVersion).water||E.occupiedBuildings(s).some(o=>E.buildingsOverlap(b,o)))continue;s.buildings.push(b);break;}}
+      const c=s.settlements[0];for(let i=0;i<2000;i++){const a=i*2.399963,r=40+i*19%470,b={id:'modern-'+(++s.buildingSerial),type,x:c.x+Math.cos(a)*r,y:c.y+Math.sin(a)*r,size:1,status:'complete',progress:100,settlementId:c.id};if(b.x<30||b.y<30||b.x>4066||b.y>4066||!E.buildingTerrain(s,b).ok||E.occupiedBuildings(s).some(o=>E.buildingsOverlap(b,o)))continue;s.buildings.push(b);break;}}
     s.resources={...s.resources,food:s.population*3,wood:s.population*.8,stone:s.population*.8,treasury:s.population*2,iron:10000,coal:10000,tools:5000,cloth:5000,medicine:2000};
     s.storage ||= {};s.storage.base={...s.storage.base,...Object.fromEntries(Object.entries(s.resources).map(([k,v])=>[k,v*1.3]))};
     s.taxation.rates={poll:.02,land:.05,domestic:.01,customs:.03,vat:.08};s.taxation.exemptNobles=false;

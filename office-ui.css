@@ -1,0 +1,76 @@
+/* Executive interactions use the same woven borders, aged wood and pixels as the hall. */
+body.governance-mode #detailPanel{--paper:#ded3ad;--muted:#b4b99c;--sage:#b2c49b;--gold:#d0ba80;--line:#9d9f6d55;inset:0;z-index:35;padding:38px clamp(26px,5vw,85px) 50px;background:#344e4b!important;color:#ded3ad;border:0!important;border-radius:0!important;box-shadow:inset 0 0 0 7px #263d37,inset 0 0 0 9px #b7a275;backdrop-filter:none;-webkit-backdrop-filter:none;scrollbar-color:#bca574 #344e4b;font-family:'PingFang SC','Microsoft YaHei',sans-serif;line-height:1.7}
+body.governance-mode #detailPanel:before,body.governance-mode #detailPanel:after{content:'';position:fixed;left:9px;right:9px;height:24px;top:8px;bottom:auto;background:url('assets/ui/woven-edge.svg') repeat-x 0 0/24px 24px;transform:none;opacity:1;z-index:1}
+body.governance-mode #detailPanel:after{top:auto;bottom:8px}
+body.governance-mode #detailPanel>*{position:relative}
+body.governance-mode #detailPanel>.panel-header{background:#855a50;color:#eadbb2;padding:22px 25px;margin:8px 0 25px;min-height:82px;border:1px solid #b79c6d;box-shadow:3px 4px 0 #203c34,inset 0 0 0 4px #a27b5524;align-items:center}
+body.governance-mode #detailPanel .panel-header h2{font:27px/1.3 'Songti SC',STSong,serif;letter-spacing:3px;margin:0;color:#eddfba}
+body.governance-mode #detailPanel .panel-header p{margin:6px 0 0;color:#cabb98;font-size:11px}
+body.governance-mode #detailPanel .icon-button{width:33px;height:33px;border:1px solid #c4ad7a66;border-radius:0;background:#684d44;color:#ead5a1;box-shadow:2px 2px 0 #493e30}
+body.governance-mode #detailPanel :is(button,input,select,textarea,.project-card,.feedback-card,.government-letter,.tax-card,.archive-entry,.tag,.coverage,.switch,.metric,.policy-sidebar,.policy-select,.economy-phase,.unrest-card,.development-node){border-radius:0!important;transition:none}
+body.governance-mode #detailPanel :is(button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible){outline:2px solid #ecdcaa;outline-offset:3px}
+body.governance-mode #detailPanel :is(.primary-button,.new-policy){background:#8e7951!important;color:#fff1c7!important;border:1px solid #cbb17b;box-shadow:3px 3px 0 #243d33,inset 0 0 0 2px #c5b78b22;padding:12px 19px;font-size:12px;letter-spacing:1px}
+body.governance-mode #detailPanel :is(.primary-button,.new-policy):hover{background:#a78d59!important;box-shadow:2px 2px 0 #243d33}
+body.governance-mode #detailPanel :is(.secondary-button,.subtle-button,.choice-row>button,.government-nav>button,.social-actions>button,.nation-actions>button,.workspace-status button){color:#d7cfaa;background:#435d4d;border:1px solid #82957377;box-shadow:2px 2px 0 #273f34;padding:10px 15px}
+body.governance-mode #detailPanel :is(.government-nav button.active,.choice-row button.active,.editor-tabs button.active){color:#efe0b6;background:#786349;border-color:#ba9c69}
+body.governance-mode #detailPanel button:hover:not(:disabled){color:#fff1c7}
+body.governance-mode #detailPanel .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:1px;background:#92956b55;border:1px solid #b7aa783f;margin:18px 0 27px}
+body.governance-mode #detailPanel .metric{padding:17px 21px;background:#3d574b;min-width:0}
+body.governance-mode #detailPanel .metric small{color:#afbb9d;font-size:10px;letter-spacing:1px}
+body.governance-mode #detailPanel .metric b{font:26px/1.5 Georgia,'Songti SC',serif;color:#e3d6a9;overflow-wrap:anywhere}
+body.governance-mode #detailPanel .metric em{font-size:10px;color:#b8bb98}
+body.governance-mode #detailPanel :is(.section-label,.form-label){color:#c4b482;font-size:11px;letter-spacing:1px;margin:24px 0 12px}
+body.governance-mode #detailPanel :is(.project-card,.feedback-card,.tax-card,.government-letter,.unrest-card,.development-node,.automation-plan,.mineral-card,.stock-card,.social-alert,.reform-progress-card){background:#41594c!important;border:1px solid #a09b6f55;box-shadow:3px 3px 0 #263c32;padding:19px 22px;margin:15px 0;color:#d8d3b1}
+body.governance-mode #detailPanel :is(.project-card.selected,.policy-select.active){background:#657057!important;border:1px solid #c1b07d;color:#f0dfb2}
+body.governance-mode #detailPanel :is(h3,h4,.project-name){color:#e1d6b0}
+body.governance-mode #detailPanel :is(.project-card p,.feedback-card p,.panel-copy,.economic-theory,.territory-note,.stock-flows,.government-letter p,.policy-select small,.workspace-status,.list-caption,.tax-base,.effect-values,.region-coverage){color:#b7bfa4}
+body.governance-mode #detailPanel .policy-drawback{color:#d6b297!important;border-left:2px solid #a77958;padding-left:12px;font-size:11px;line-height:1.9}
+body.governance-mode #detailPanel .policy-layout{grid-template-columns:220px minmax(0,1fr);min-height:calc(100dvh - 200px);border:1px solid #a49f6e55;background:#3a5247;box-shadow:4px 4px 0 #203c32}
+body.governance-mode #detailPanel .policy-sidebar{background:#2d4541;border-right:1px solid #9e9c6a55;padding:21px 15px}
+body.governance-mode #detailPanel .policy-editor{padding:25px 30px;min-width:0}
+body.governance-mode #detailPanel .policy-select{border:1px solid transparent;box-shadow:none;padding:14px 12px;margin-bottom:4px;line-height:1.8}
+body.governance-mode #detailPanel .editor-tabs{border-color:#a5a47555;gap:26px;margin-bottom:24px}
+body.governance-mode #detailPanel .editor-tabs button{font-size:12px;padding:10px 12px;color:#a9b698}
+body.governance-mode #detailPanel .workspace-status{margin-bottom:20px}
+body.governance-mode #detailPanel .policy-workbench{background:#344e4b}
+body.governance-mode #detailPanel :is(input:not([type=range]),select,textarea){background:#d5c9a2!important;color:#354a38!important;border:2px solid #a99c6e;box-shadow:inset 2px 2px 0 #7f805b55;padding:12px 14px;font-size:13px;max-width:100%;color-scheme:light}
+body.governance-mode #detailPanel input::placeholder,body.governance-mode #detailPanel textarea::placeholder{color:#777c60;opacity:1}
+body.governance-mode #detailPanel #proposalName{font:25px 'Songti SC',serif!important;background:#d5c9a2!important;color:#354a38!important;padding:15px!important;border:2px solid #a99c6e!important;margin:7px 0 26px;width:100%}
+body.governance-mode #detailPanel :is(.clause-chips button,.size-options button){background:#344d41;border:1px solid #89987277;color:#b6c1a1;padding:9px 13px}
+body.governance-mode #detailPanel .clause-chips button.active{background:#82734f;border-color:#c5af7a;color:#f0dfb5}
+body.governance-mode #detailPanel .project-icon{background:#2d473d;color:#b9c49e;box-shadow:2px 2px 0 #243a31}
+body.governance-mode #detailPanel :is(.policy-results summary,.effect-values b,.reform-preview-values b,.tax-base b){color:#dbc68f}
+body.governance-mode #detailPanel .estimate{background:#2f483e;border:1px solid #a79e6e55;padding:18px;margin:20px 0}
+body.governance-mode #detailPanel .form-actions{background:#3a5247!important;border-top:1px solid #929d7055;bottom:0;padding:18px 0 12px;gap:16px}
+body.governance-mode #detailPanel :is(input[type=range]){appearance:none;-webkit-appearance:none;background:#263f36!important;border:1px solid #8b9a7366;box-shadow:inset 0 2px #1e352d;height:8px;width:100%;padding:0!important;margin:18px 0;accent-color:#b4aa77;border-radius:0}
+body.governance-mode #detailPanel input[type=range]::-webkit-slider-thumb{appearance:none;width:15px;height:21px;background:#cab781;border:2px solid #e4d5a8;box-shadow:2px 2px 0 #263a2a;border-radius:0}
+body.governance-mode #detailPanel input[type=range]::-moz-range-thumb{width:12px;height:18px;background:#cab781;border:2px solid #e4d5a8;border-radius:0;box-shadow:2px 2px 0 #263a2a}
+body.governance-mode #detailPanel :is(.budget-row,.direction-control){padding:13px 0;border-bottom:1px solid #a1a0732f;margin:15px 0}
+body.governance-mode #detailPanel .budget-row label,body.governance-mode #detailPanel .direction-control{color:#c8ceb1;font-size:12px}
+body.governance-mode #detailPanel :is(.budget-row label span,.direction-control b){color:#e3cd91}
+body.governance-mode #detailPanel .coverage{background:#263f35;border:1px solid #6f825b88;height:8px}
+body.governance-mode #detailPanel .coverage i{background:#a4b087;box-shadow:inset 0 2px #c6cba1}
+body.governance-mode #detailPanel .archive-entry{background:#d5c9a2;color:#354a38;padding:24px 28px;border:1px solid #a99c6e;box-shadow:4px 4px 0 #243c32;margin:20px 0;max-width:1150px}
+body.governance-mode #detailPanel .archive-entry :is(h3,h4){color:#3c513e}
+body.governance-mode #detailPanel .archive-entry :is(p,small){color:#58684c}
+body.governance-mode #detailPanel[data-office-panel=journal]>h3{border-bottom:1px solid #969e6f66;padding-bottom:12px;margin-top:35px;font:20px 'Songti SC',serif}
+body.governance-mode #detailPanel :is(#officeReportText,#diaryText){min-height:210px;line-height:2;background-image:repeating-linear-gradient(0deg,transparent 0 25px,#8a8d6926 25px 26px)!important}
+body.governance-mode #detailPanel .government-letter{border-left:5px solid #a48d5b}
+body.governance-mode #detailPanel .government-letter header{color:#d2be89;font-size:11px}
+body.governance-mode #detailPanel .government-letter h3{font:21px 'Songti SC',serif}
+body.governance-mode #detailPanel .tag{background:#2c473c;color:#bbca9f;border:1px solid #758c6455;padding:5px 9px}
+body.governance-mode #detailPanel :is(.economy-phase,.peace-state){background:#805b50;color:#e6d5ae;border:1px solid #bc9e6b;box-shadow:3px 3px 0 #243d33}
+body.governance-mode #detailPanel .report-chart text,body.governance-mode #detailPanel .economy-chart text{fill:#c2c5a5}
+body.governance-mode #detailPanel .economic-theory summary{color:#d6c38d}
+body.governance-mode #detailPanel .government-nav{gap:10px;margin:20px 0 27px}
+body.governance-mode #eventPopup.urgent-letter{--paper:#e1d5af;--muted:#b6bf9e;--gold:#d0b77e;--sage:#bfcea5;background:#40594c;border:3px double #b7a677;color:#e4d7b1;border-radius:0;box-shadow:5px 6px 0 #203a30;backdrop-filter:none}
+body.governance-mode #eventPopup.urgent-letter:before{content:'';width:26px;height:26px;background:#916153;border:3px double #cbb07a;float:right;margin:0 0 8px 12px;box-shadow:2px 2px 0 #263d32}
+body.governance-mode #eventPopup.urgent-letter p{color:#bac4a7}body.governance-mode #eventPopup.urgent-letter #ackEvent{background:#8c7951;color:#f2e4bc;border:1px solid #c7ae77;border-radius:0;box-shadow:2px 2px 0 #233b31}
+body.governance-mode #dialog{--paper:#dfd3ad;--muted:#b3bf9e;--sage:#c2cda5;--gold:#cdb783;--line:#9f9d6f55;background:#3a5347;border:3px double #b4a375;border-radius:0;box-shadow:6px 6px 0 #1d362d;backdrop-filter:none}
+body.governance-mode #dialog :is(button,input,select){border-radius:0}
+body.governance-mode #officeInteraction{background:#d5c9a2;border:3px double #a69365;color:#354c3b;box-shadow:4px 5px 0 #203d34;z-index:1000}
+body.governance-mode #officeInteraction strong{font-size:17px}body.governance-mode #officeInteraction button{background:#526b55;border:1px solid #879c75;box-shadow:2px 2px 0 #324f3d}
+@media(min-width:1150px){body.governance-mode #detailPanel:not(.policy-workbench)>.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}body.governance-mode #detailPanel[data-office-panel=cabinet] .direction-control{display:inline-block;width:calc(50% - 25px);vertical-align:top;margin:16px 22px 16px 0}body.governance-mode #detailPanel[data-office-panel=officeReport] textarea{max-width:1150px}}
+@media(max-width:700px){body.governance-mode #detailPanel{padding:36px 19px 40px;box-shadow:inset 0 0 0 5px #263d37,inset 0 0 0 7px #b7a275}body.governance-mode #detailPanel:before,body.governance-mode #detailPanel:after{height:18px;left:7px;right:7px;background-size:18px 18px}body.governance-mode #detailPanel:before{top:7px}body.governance-mode #detailPanel:after{bottom:7px}body.governance-mode #detailPanel>.panel-header{padding:17px 16px;min-height:70px;margin:0 0 20px}body.governance-mode #detailPanel .panel-header h2{font-size:22px;letter-spacing:1px}body.governance-mode #detailPanel .policy-layout{display:block;min-height:0}body.governance-mode #detailPanel .policy-sidebar{padding:12px;gap:9px}body.governance-mode #detailPanel .policy-editor{padding:18px 15px}body.governance-mode #detailPanel .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}body.governance-mode #detailPanel .metric{padding:14px 12px}body.governance-mode #detailPanel .metric b{font-size:23px}body.governance-mode #detailPanel .archive-entry{padding:18px}body.governance-mode #detailPanel :is(.choice-row,.form-actions){flex-wrap:wrap}body.governance-mode #detailPanel input{min-width:0}body.governance-mode #detailPanel #proposalName{font-size:22px!important}body.governance-mode #detailPanel .project-card{padding:14px;gap:9px}}
+body.governance-mode #detailPanel:not(.policy-workbench)>.metrics{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}body.governance-mode #detailPanel .project-icon{border-radius:0;border:1px solid #8f9b6d44}body.governance-mode #detailPanel .switch{border-radius:0;box-shadow:inset 0 0 0 1px #8f9b6d66}body.governance-mode #detailPanel .switch:after{border-radius:0}body.governance-mode #detailPanel :is(.economy-chart,.report-chart){border:1px solid #909d6c44;background:#304c3f;padding:12px}body.governance-mode #detailPanel .project-card p{line-height:1.85}
+@media(max-width:700px){body.governance-mode #detailPanel:not(.policy-workbench)>.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}

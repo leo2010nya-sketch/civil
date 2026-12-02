@@ -37,10 +37,89 @@
   }
   function buildingBounds(b) {
     const d=getDefinition(b.type),scale=Math.sqrt(b.size||1),f=d?.footprint||18;
-    const shapes={hut:[18,15],fire:[14,10],farm:[29,22],estate:[65,46],townhouse:[26,19],apartment:[28,18],brickhouse:[24,20],path:[20,12],road:[30,16],wall:[61,27],palisade:[48,25],castle:[65,43],lumber:[35,23]};
+    const shapes={hut:[18,15],fire:[14,10],farm:[29,22],estate:[65,46],townhouse:[26,19],apartment:[28,18],brickhouse:[24,20],path:[20,12],wall:[61,27],palisade:[48,25],castle:[65,43],lumber:[35,23]};
     const [w,h]=shapes[b.type]||[Math.max(27,f*.85),Math.max(22,f*.55)];
     return {left:b.x-w*scale,right:b.x+w*scale,top:b.y-h*scale,bottom:b.y+h*scale};
   }
+  function constructionBounds(b) {
+    const bounds = buildingBounds(b);
+    const scale = Math.sqrt(b.size || 1);
+    // Include protruding roofs, machinery and the rendered ground around the foundation.
+    const extensions = {
+      hut:[24,26,20], fire:[17,15,14], farm:[35,29,26], estate:[69,50,49],
+      path:[47,17,16], bridge:[28,15,15], wall:[65,43,32], palisade:[52,36,32],
+      castle:[68,70,45], windmill:[39,58,29], watermill:[46,49,29],
+      apartment:[38,58,28], brickhouse:[40,55,28], townhouse:[35,45,26],
+      factory:[51,62,36], hospital:[48,50,30], power:[51,64,32], research:[51,52,38],
+      watchtower:[27,47,25], harbor:[48,37,32], aqueduct:[55,43,32], tram:[50,34,28]
+    };
+    const [wide, high, deep] = extensions[b.type] || [42,48,33];
+    return {
+      left:Math.min(bounds.left,b.x-wide*scale)-2, right:Math.max(bounds.right,b.x+wide*scale)+2,
+      top:Math.min(bounds.top,b.y-high*scale)-2, bottom:Math.max(bounds.bottom,b.y+deep*scale)+2
+    };
+  }
+
+  function buildingTerrain(state, b) {
+    const bounds = constructionBounds(b);
+    const bridge = b.type === 'bridge';
+    const waterAt = (x,y) => root.CivilTerrain.waterAt(x,y,state.seed,state.geographyVersion||1);
+    const center = waterAt(b.x,b.y);
+    if (bridge && center!=='河流') return {ok:false,message:'桥梁的中心必须位于河面。'};
+    const blocked = {ok:false,message:bridge?'桥梁只能跨河，不能伸入海面或湖面。':'建筑的整个占地必须位于陆地上。'};
+    if ((!bridge && center) || bounds.left<0 || bounds.top<0 || bounds.right>WORLD_SIZE || bounds.bottom>WORLD_SIZE) return blocked;
+    // Check every terrain pixel touched by the footprint, using the same grid as the map.
+    const step = root.CivilTerrain.pixelSize;
+    const left = Math.floor(bounds.left/step)*step, top = Math.floor(bounds.top/step)*step;
+    for (let y=top;y<=bounds.bottom;y+=step) {
+      for (let x=left;x<=bounds.right;x+=step) {
+        const water = waterAt(x,y);
+        if (water && !(bridge && water==='河流')) return blocked;
+      }
+    }
+    return {ok:true};
+  }
+
+  function migrateBuildingSites(state) {
+    if (state.buildingSiteVersion === 1) return;
+    const buildings = occupiedBuildings(state);
+    for (const b of buildings) {
+      if (b.type === 'road') b.type = 'path';
+      if (b.type === 'canal') {
+        b.type = 'farm';
+        b.outputMultiplier = (b.outputMultiplier || 1) * 35 / getDefinition('farm').foodRate;
+        b.housingOverride ??= 14 * (b.size || 1);
+      }
+    }
+    for (const owner of [state, ...state.neighbors]) {
+      for (const job of owner.urbanism?.jobs || []) {
+        if (job.type === 'road') job.type = 'path';
+      }
+    }
+    for (const b of buildings) {
+      if (buildingTerrain(state,b).ok) continue;
+      for (let ring=1;ring<=28;ring++) {
+        let site = null;
+        for (let i=0;i<ring*6;i++) {
+          const angle = i*Math.PI/(ring*3);
+          const candidate = {...b,x:b.x+Math.cos(angle)*ring*14,y:b.y+Math.sin(angle)*ring*14};
+          if ((getDefinition(b.type)?.location==='river' && terrain(state,candidate.x,candidate.y).river>140) ||
+              (root.CivilMinerals?.mapping[b.type] && !root.CivilMinerals.site(state,root.CivilMinerals.mapping[b.type],candidate.x,candidate.y)) ||
+              buildings.some(other=>other!==b&&buildingsOverlap(candidate,other)) ||
+              !buildingTerrain(state,candidate).ok) continue;
+          site = candidate;
+          break;
+        }
+        if (site) {
+          b.x = site.x;
+          b.y = site.y;
+          break;
+        }
+      }
+    }
+    state.buildingSiteVersion = 1;
+  }
+
   function buildingsOverlap(a,b) {
     const x=buildingBounds(a),y=buildingBounds(b),gap=3;
     return x.left<y.right+gap&&x.right+gap>y.left&&x.top<y.bottom+gap&&x.bottom+gap>y.top;
@@ -151,7 +230,6 @@
     { id: 'bridge', name: '河上木桥', icon: 'bridge', desc: '连接两岸，改善贸易与远处地区的政策传导。', cost: { food: 32, wood: 110, stone: 35 }, years: 9, requiredPopulation: 65, productivity: 5, admin: 6, footprint: 35, small: false },
     { id: 'market', name: '河畔集市', icon: 'market', desc: '让地区交换形成稳定网络，带来公共收入。', cost: { food: 35, wood: 90, stone: 38 }, years: 8, requiredPopulation: 85, treasuryRate: 4, productivity: 4, footprint: 31, small: false },
     { id: 'school', name: '学习屋', icon: 'book', desc: '把口述经验变成共同知识，逐渐打开新的制度与技术。', cost: { food: 35, wood: 95, stone: 42 }, years: 8, requiredPopulation: 100, knowledgeRate: 2, footprint: 26, small: false },
-    { id: 'canal', name: '灌溉水渠', icon: 'canal', desc: '大型水利建设，持续提升农田产出与地区承载。', cost: { food: 70, wood: 170, stone: 140 }, years: 14, requiredPopulation: 150, foodRate: 35, housing: 14, footprint: 45, small: false },
     { id: 'forge', name: '金属工坊', icon: 'forge', desc: '开展金属加工，提升生产效率和工程能力。', cost: { food: 80, wood: 180, stone: 150, treasury: 40 }, years: 14, requiredPopulation: 180, requiredKnowledge: 25, stoneRate: 10, woodRate: 8, productivity: 8, footprint: 31, small: false },
     { id: 'library', name: '公共书库', icon: 'book', desc: '集中知识、计量与地区记录，推动早期国家形成。', cost: { food: 70, wood: 190, stone: 160, treasury: 65 }, years: 14, requiredPopulation: 240, requiredKnowledge: 40, knowledgeRate: 5, admin: 10, footprint: 32, small: false },
     { id: 'factory', name: '工业工场', icon: 'factory', desc: '以机械化生产完成生产方式的跃迁。', cost: { wood: 310, stone: 360, treasury: 240 }, years: 22, requiredPopulation: 400, requiredKnowledge: 100, woodRate: 25, stoneRate: 23, treasuryRate: 12, productivity: 15, footprint: 44, small: false },
@@ -190,7 +268,6 @@
     {id:'inn',name:'驿馆',icon:'inn',category:'civic',desc:'提供旅人食宿与使节联络，促进流动和治理。',cost:{wood:90,stone:60},years:4,requiredCityPopulation:180,requiredKnowledge:25,requiredBuildings:['market','path'],admin:4,migration:.2,footprint:27,small:true},
     {id:'harbor',name:'河港',icon:'harbor',category:'production',desc:'邻水装卸物资，提高运输和施工调配能力。',cost:{wood:210,stone:170},years:10,requiredCityPopulation:600,requiredKnowledge:65,requiredBuildings:['warehouse','bridge'],location:'river',constructionBonus:.08,productivity:7,footprint:46,small:false},
     {id:'fair',name:'集散市场',icon:'fair',category:'production',desc:'集中地区交换，形成国内贸易税的流通基础。',cost:{wood:150,stone:120,food:30},years:8,requiredCityPopulation:1500,requiredKnowledge:85,requiredBuildings:['market','warehouse'],woodRate:5,stoneRate:4,treasuryRate:5,productivity:7,footprint:40,small:false},
-    {id:'road',name:'铺装道路',icon:'road',category:'production',desc:'代替土路，提高跨地区物资与行政传导速度。',cost:{wood:12,stone:65},years:3,requiredCityPopulation:600,requiredKnowledge:65,requiredBuildings:['quarry','council'],productivity:5,admin:3,footprint:16,small:true},
     {id:'aqueduct',name:'供水设施',icon:'aqueduct',category:'civic',desc:'从水源向城区稳定供水，提高城市承载。',cost:{wood:160,stone:340,food:45},years:12,requiredCityPopulation:3000,requiredKnowledge:115,requiredBuildings:['well','quarry'],housing:300,stability:3,footprint:40,small:false},
     {id:'sewer',name:'排污设施',icon:'sewer',category:'civic',desc:'工业城市的排污管网改善公共卫生。',cost:{wood:190,stone:390,treasury:130},years:11,requiredCityPopulation:10000,requiredKnowledge:210,requiredIndustry:true,requiredBuildings:['aqueduct'],housing:400,stability:6,footprint:32,small:false},
     {id:'tram',name:'公共电车站',icon:'tram',category:'production',desc:'联接住宅和工场，改善城市通勤及治理。',cost:{wood:280,stone:360,treasury:300},years:12,requiredCityPopulation:15000,requiredKnowledge:270,requiredIndustry:true,requiredBuildings:['railstation','steamplant'],productivity:16,admin:12,footprint:38,small:false},
@@ -202,7 +279,7 @@
     {id:'mint',name:'铸币所',icon:'mint',category:'production',desc:'检验与铸造统一货币，减少结算和行政成本。',cost:{wood:160,stone:180,treasury:75},years:8,requiredCityPopulation:600,requiredKnowledge:75,requiredBuildings:['forge','market'],admin:5,treasuryRate:3,footprint:30,small:false},
     {id:'bank',name:'银行',icon:'bank',category:'civic',desc:'办理存储与支付结算，提高工程资金调配效率；收入为服务费用，不凭空增加本金。',cost:{wood:220,stone:280,treasury:160},years:11,requiredCityPopulation:3000,requiredKnowledge:125,requiredBuildings:['warehouse','guildhall'],treasuryRate:5,constructionBonus:.08,admin:4,footprint:39,small:false},
     {id:'exchange',name:'商贸交易所',icon:'exchange',category:'production',desc:'集中商品报价与交易结算，改善物资流通。',cost:{wood:210,stone:220,treasury:120},years:10,requiredCityPopulation:3000,requiredKnowledge:150,requiredBuildings:['fair','bank'],woodRate:6,stoneRate:5,treasuryRate:4,productivity:7,footprint:38,small:false},
-    {id:'postoffice',name:'邮驿局',icon:'postoffice',category:'civic',desc:'组织跨城文书与邮件，缩短政策传达的时间。',cost:{wood:140,stone:100,food:30},years:6,requiredCityPopulation:600,requiredKnowledge:70,requiredBuildings:['council','road'],admin:8,knowledgeRate:.8,footprint:27,small:false}
+    {id:'postoffice',name:'邮驿局',icon:'postoffice',category:'civic',desc:'组织跨城文书与邮件，缩短政策传达的时间。',cost:{wood:140,stone:100,food:30},years:6,requiredCityPopulation:600,requiredKnowledge:70,requiredBuildings:['council','path'],admin:8,knowledgeRate:.8,footprint:27,small:false}
   );
   buildingDefinitions.push(...(root.CivilLogistics?.buildings||[]));
   buildingDefinitions.push({id:'adobe',name:'夯土民居',icon:'house',category:'housing',desc:'用黏土与少量木材建成的早期住宅，提供十二人的住房。',cost:{clay:24,wood:12,stone:2},years:2,requiredBuildings:['claypit'],housing:12,footprint:22,small:true});
@@ -211,7 +288,7 @@
   const buildingRequirements={
     council:{requiredBuildings:['granary']},quarry:{requiredPopulation:0,requiredKnowledge:0},
     bridge:{requiredBuildings:['workshop'],requiredKnowledge:5},market:{requiredBuildings:['council'],requiredKnowledge:5},
-    school:{requiredBuildings:['workshop'],requiredKnowledge:8},canal:{requiredBuildings:['quarry','granary'],requiredKnowledge:15},
+    school:{requiredBuildings:['workshop'],requiredKnowledge:8},
     forge:{requiredBuildings:['workshop','quarry']},library:{requiredBuildings:['school','council']},
     factory:{requiredPopulation:0,requiredCityPopulation:10000,requiredKnowledge:180,requiredBuildings:['machineworks','warehouse']},
     hospital:{requiredPopulation:0,requiredCityPopulation:15000,requiredKnowledge:240,requiredIndustry:true,requiredBuildings:['clinic','publicschool']},
@@ -236,7 +313,7 @@
   ];
 
   const policyRequirements={
-    trade:{requiredBuildings:['market']},irrigation:{requiredBuildings:['canal']},
+    trade:{requiredBuildings:['market']},irrigation:{requiredBuildings:['farm','granary']},
     education:{requiredPopulation:0,requiredCityPopulation:10000,requiredKnowledge:200,requiredIndustry:true,requiredBuildings:['publicschool'],knowledgeRate:14},
     industry:{requiredPopulation:0,requiredCityPopulation:10000,requiredKnowledge:180,requiredBuildings:['machineworks','warehouse']},
     welfare:{requiredPopulation:0,requiredCityPopulation:15000,requiredKnowledge:260,requiredIndustry:true,requiredBuildings:['hospital','publicschool']},
@@ -359,6 +436,7 @@
     root.CivilWarfare?.initialize(state);
     root.CivilTerritory?.initialize(state);
     root.CivilPolitics?.initialize(state);
+    migrateBuildingSites(state);
     root.CivilNations?.initialize(state);
     updateEra(state);
     return state;
@@ -372,7 +450,7 @@
     // Era renewal changes existing housing materials, preserving capacity and identity.
     // A former hut never becomes a free four-hundred-person residential block.
     if(state.era==='industrial')for(const b of state.buildings){
-      if(b.status==='complete'&&b.type==='hut'){b.originalType='hut';b.housingOverride=7*(b.size||1);b.type='brickhouse';b.renewedAt=state.elapsed;}
+      if(b.status==='complete'&&b.type==='hut'&&buildingTerrain(state,{...b,type:'brickhouse'}).ok){b.originalType='hut';b.housingOverride=7*(b.size||1);b.type='brickhouse';b.renewedAt=state.elapsed;}
     }
   }
   function canIntroduceCurrency(state) {
@@ -502,7 +580,7 @@
       if(level<2)continue;
       if(tasks.wood&&s.wood<Math.max(130,state.population*.025))offer(['lumber'],'林区材料供应',s.wood<40?110:70,'forest');
       if(tasks.stone&&s.stone<Math.max(110,state.population*.02))offer(['quarry'],'工程石材供应',s.stone<35?110:69,'production');
-      if(tasks.roads&&local.filter(b=>['road','path'].includes(b.type)).length<Math.max(2,Math.ceil(local.length/40)))offer(['road','path'],'连接居住与生产区',47,'road');
+      if(tasks.roads&&local.filter(b=>b.type==='path').length<Math.max(2,Math.ceil(local.length/40)))offer(['path'],'连接居住与生产区',47,'road');
       if(tasks.civic){
         for(const [type,threshold,reason,score] of [['well',50,'供水配套',64],['workshop',90,'地方工艺',57],['school',120,'知识积累',53],['clinic',300,'公共卫生',50],['library',600,'地区知识中心',43],['publicschool',1000,'公共教育网络',42],['research',10000,'研究与自动化',35]])if(home.population>=threshold&&!has(type))offer([type],reason,score,'civic');
       }
@@ -540,7 +618,7 @@
     }
   }
   // Persistent, shared city planning. Construction escrow survives save/reload.
-  const urbanUpgradeChains=[['hut','townhouse','apartment','brickhouse'],['farm','estate'],['palisade','wall'],['path','road'],['forge','machineworks','factory'],['school','publicschool']];
+  const urbanUpgradeChains=[['hut','townhouse','apartment','brickhouse'],['farm','estate'],['palisade','wall'],['forge','machineworks','factory'],['school','publicschool']];
   function urbanState(owner,state=owner) {
     const u=owner.urbanism ||= {enacted:false,enabled:true,age:0,coverage:0,jobs:[],history:[],serial:0,lastCheck:state.elapsed};
     u.jobs ||= [];u.history ||= [];u.serial ||=0;
@@ -567,11 +645,11 @@
     const zone=d.housing?'housing':d.foodRate?'fields':d.defense?'edge':d.category==='production'?'production':'civic';
     const bands={housing:[90,270,Math.PI],fields:[280,480,Math.PI/2],edge:[355,480,0],production:[230,440,0],civic:[40,185,-Math.PI/2]},[lo,hi,sector]=bands[zone];
     for(let i=0;i<120;i++){
-      const p=old&&(i===119||i===0&&type==='road')?{x:old.x,y:old.y}:{x:city.x+Math.cos(sector+((i*2.399963)%1.5)-.75)*(lo+(i*37%(hi-lo))),y:city.y+Math.sin(sector+((i*2.399963)%1.5)-.75)*(lo+(i*37%(hi-lo)))};
-      if(p.x<30||p.y<30||p.x>4066||p.y>4066||terrain(state,p.x,p.y).water||d.location==='river'&&terrain(state,p.x,p.y).river>140)continue;
+      const p=old&&(i===119)?{x:old.x,y:old.y}:{x:city.x+Math.cos(sector+((i*2.399963)%1.5)-.75)*(lo+(i*37%(hi-lo))),y:city.y+Math.sin(sector+((i*2.399963)%1.5)-.75)*(lo+(i*37%(hi-lo)))};
+      if(p.x<30||p.y<30||p.x>4066||p.y>4066||d.location==='river'&&terrain(state,p.x,p.y).river>140)continue;
       if(cities.some(c=>c!==city&&Math.hypot(c.x-p.x,c.y-p.y)<Math.hypot(city.x-p.x,city.y-p.y)))continue;
       if(owner===state?(!isExplored(state,p.x,p.y)||foreignOwner(state,p.x,p.y)):state.settlements.some(c=>Math.hypot(c.x-p.x,c.y-p.y)<600)||state.neighbors.some(n=>n!==owner&&n.cities.some(c=>Math.hypot(c.x-p.x,c.y-p.y)<(c.radius||220)+30)))continue;
-      if(all.some(b=>b!==old&&buildingsOverlap({type,size,...p},b)))continue;
+      if(all.some(b=>b!==old&&buildingsOverlap({type,size,...p},b))||!buildingTerrain(state,{type,size,...p}).ok)continue;
       if([state,...state.neighbors].some(n=>(n.urbanism?.jobs||[]).some(j=>j.phase==='demolition'&&j.oldId!==old?.id&&buildingsOverlap({type,size,...p},{type:j.type,size:j.size,...j.position}))))continue;
       return p;
     }return null;
@@ -614,6 +692,11 @@
       const city=cities.find(c=>c.id===j.cityId);if(!city)continue;
       if(j.phase==='demolition'&&!all.some(b=>b.id===j.oldId)){
         // A reserved plot cannot be overwritten by manual or automated construction.
+        if(!buildingTerrain(state,{type:j.type,size:j.size,...j.position}).ok){
+          const replacement=urbanSite(state,owner,city,j.type,j.size);
+          if(!replacement){for(const [key,value] of Object.entries(j.escrow))owner.resources[key]+=value;j.phase='failed';continue;}
+          j.position=replacement;
+        }
         if(occupiedBuildings(state).some(b=>buildingsOverlap({type:j.type,size:j.size,...j.position},b)))continue;
         if(Object.entries(j.cost).some(([k,v])=>(j.escrow[k]||0)+1e-7<v))continue;
         const d=getDefinition(j.type),id=owner===state?`building-${++state.buildingSerial}`:`foreign-${owner.id}-${++owner.development.serial}`;
@@ -641,7 +724,7 @@
         const homes=[],cost={food:Math.ceil(people*2)},houseType=(owner.industrialized?'brickhouse':'hut');
         // Self-built hamlets use the era's housing skin with the real small-house capacity/cost.
         for(let k=0;k<count;k++){const a=k*2.399963,rr=25+Math.sqrt(k)*26*Math.sqrt(size),b={type:houseType,size,x:p.x+Math.cos(a)*rr,y:p.y+Math.sin(a)*rr,status:'complete',progress:100,housingOverride:7*size};
-          if(terrain(state,b.x,b.y).water||(owner===state?(!isExplored(state,b.x,b.y)||foreignOwner(state,b.x,b.y)):state.settlements.some(c=>Math.hypot(c.x-b.x,c.y-b.y)<600)||state.neighbors.some(n=>n!==owner&&n.cities.some(c=>Math.hypot(c.x-b.x,c.y-b.y)<(c.radius||220)+30)))||occupiedBuildings(state).some(x=>buildingsOverlap(b,x))||homes.some(x=>buildingsOverlap(b,x))||[state,...state.neighbors].some(n=>n.urbanism?.jobs?.some(j=>j.phase==='demolition'&&buildingsOverlap(b,{type:j.type,size:j.size,...j.position})))||b.x<25||b.y<25||b.x>4071||b.y>4071)break;
+          if(!buildingTerrain(state,b).ok||(owner===state?(!isExplored(state,b.x,b.y)||foreignOwner(state,b.x,b.y)):state.settlements.some(c=>Math.hypot(c.x-b.x,c.y-b.y)<600)||state.neighbors.some(n=>n!==owner&&n.cities.some(c=>Math.hypot(c.x-b.x,c.y-b.y)<(c.radius||220)+30)))||occupiedBuildings(state).some(x=>buildingsOverlap(b,x))||homes.some(x=>buildingsOverlap(b,x))||[state,...state.neighbors].some(n=>n.urbanism?.jobs?.some(j=>j.phase==='demolition'&&buildingsOverlap(b,{type:j.type,size:j.size,...j.position})))||b.x<25||b.y<25||b.x>4071||b.y>4071)break;
           b.cost={wood:18*size,stone:2*size};homes.push(b);for(const[k,v]of Object.entries(b.cost))cost[k]=(cost[k]||0)+v;}
         if(homes.length!==count||Object.entries(cost).some(([k,v])=>(owner.resources[k]||0)<v))continue;
         const u=owner.urbanism,id=`${owner===state?'player':owner.id}-hamlet-${++u.serial}`,name=generatedName(state,'town',u.serial+Math.floor(parent.y),allCities.map(c=>c.name))+'村';
@@ -850,7 +933,7 @@
     const c={id:id+'-capital',name,x:px,y:py,population,radius:modern?180:105,share:1,assets:[]};
     const n={id,name,x:px,y:py,radius:c.radius,population,color:i%2?'#c49a75':'#8cab78',relation:48,tension:25,currency:modern&&hasCurrency(state),technology:modern?75:0,economy:population*.7,tradeOpen:false,embargo:false,pactUntil:0,guardUntil:0,lastIncident:state.elapsed,exportResource:i%2?'stone':'food',importResource:'wood',exportRate:modern?14:4,importRate:modern?6:3,cities:[c],resources:{food:population*3,wood:Math.max(80,population*.2),stone:Math.max(50,population*.15),treasury:modern&&hasCurrency(state)?population*.6:0,clay:0,iron:0,coal:0,copper:0,gold:0,tools:0,cloth:0,medicine:0}};
     if(!modern){
-      const all=occupiedBuildings(state),add=type=>{for(let j=0;j<200;j++){const a=j*2.399963,r=28+j*13%180,b={id:id+'-'+c.assets.length,type,x:c.x+Math.cos(a)*r,y:c.y+Math.sin(a)*r,size:1,settlementId:c.id,status:'complete',progress:100};if(terrain(state,b.x,b.y).water||all.some(p=>buildingsOverlap(b,p))||c.assets.some(p=>buildingsOverlap(b,p)))continue;c.assets.push(b);return;}};
+      const all=occupiedBuildings(state),add=type=>{for(let j=0;j<200;j++){const a=j*2.399963,r=28+j*13%180,b={id:id+'-'+c.assets.length,type,x:c.x+Math.cos(a)*r,y:c.y+Math.sin(a)*r,size:1,settlementId:c.id,status:'complete',progress:100};if(!buildingTerrain(state,b).ok||all.some(p=>buildingsOverlap(b,p))||c.assets.some(p=>buildingsOverlap(b,p)))continue;c.assets.push(b);return;}};
       for(let j=0;j<Math.ceil(population*1.15/7);j++)add('hut');add('farm');add('farm');add('lumber');
       const homes=c.assets.filter(b=>b.type==='hut');if(homes.length&&homes.length*7<population*1.15)for(const b of homes)b.housingOverride=Math.ceil(population*1.15/homes.length);
     }else delete c.assets;
@@ -899,7 +982,7 @@
         if(x<60||x>4036||y<60||y>4036)continue;
         const gx=Math.floor(x/128),gy=Math.floor(y/128);let blocked=false;
         for(let yy=gy-1;yy<=gy+1&&!blocked;yy++)for(let xx=gx-1;xx<=gx+1;xx++)if(occupied.get(`${xx}:${yy}`)?.some(b=>buildingsOverlap({type,x,y,size:1},b))){blocked=true;break;}
-        if(blocked)continue;const tile=terrain(state,x,y);if(tile.water||d?.location==='river'&&tile.river>140)continue;
+        if(blocked)continue;const tile=terrain(state,x,y);if(tile.water||d?.location==='river'&&tile.river>140||!buildingTerrain(state,{type,x,y,size:1}).ok)continue;
         const mineral=root.CivilMinerals?.mapping[type];if(mineral&&!root.CivilMinerals.site(state,mineral,x,y))continue;
         const b={id:`city-${++serial}`,type,x,y,size:1,status:'complete',progress:100,settlementId:home.id,started:0};state.buildings.push(b);
         const key=`${gx}:${gy}`;if(!occupied.has(key))occupied.set(key,[]);occupied.get(key).push(b);return b;
@@ -915,8 +998,8 @@
       for(let i=0;i<houses;i++)add(home,'townhouse',i,85,275);
       const estates=Math.ceil(home.population*.37/220);
       for(let i=0;i<estates;i++)add(home,'estate',i,285,415);
-      ['canal','quarry','lumber','lumber','wall','aqueduct','watermill'].forEach((type,i)=>add(home,type,i,280,420));
-      for(let i=0;i<3+Math.floor(roll(index,149)*4);i++)add(home,'road',i,80,290);
+      ['quarry','lumber','lumber','wall','aqueduct','watermill'].forEach((type,i)=>add(home,type,i,280,420));
+      for(let i=0;i<3+Math.floor(roll(index,149)*4);i++)add(home,'path',i,80,290);
       add(home,'path',0,210,320);
     }
     add(state.settlements[0],'academy',0,30,210);add(state.settlements[0],'castle',0,280,420);add(state.settlements[0],'inn',0,30,210);
@@ -1116,7 +1199,9 @@
     const access = available(state, definition);
     if (!access.ok) return access;
     const px = clamp(cleanNumber(x, 2048), 24, WORLD_SIZE - 24), py = clamp(cleanNumber(y, 2048), 24, WORLD_SIZE - 24);
-    if(terrain(state,px,py).water&&type!=='bridge')return {ok:false,message:'这里是水域。'};
+    const safeSize = clamp(Math.round(cleanNumber(size, 1)), 1, 3);
+    const site = buildingTerrain(state, {type,x:px,y:py,size:safeSize});
+    if(!site.ok)return site;
     if(foreignOwner(state,px,py))return {ok:false,message:'这里属于邻国，不能安排本国建设。'};
     if (!isExplored(state, px, py)) return { ok: false, message: '先探索这里，再安排建设。' };
     const local = nearestSettlement(state, px, py);
@@ -1124,7 +1209,6 @@
     if(local.population<(definition.requiredCityPopulation||0))return {ok:false,message:'这里的城市规模不足。'};
     const mineral=root.CivilMinerals?.mapping[type];if(mineral){const deposit=root.CivilMinerals.site(state,mineral,px,py);if(!deposit||root.CivilMinerals.remaining(state,deposit)<=0)return {ok:false,message:'这里没有可开采的'+root.CivilMinerals.types.find(t=>t.id===mineral).name+'，请查看矿产地图。'};}
     if(definition.location==='river'&&terrain(state,px,py).river>140)return {ok:false,message:'这项设施需要靠近河流。'};
-    const safeSize = clamp(Math.round(cleanNumber(size, 1)), 1, 3);
     const overlap = occupiedBuildings(state).some(b=>buildingsOverlap({type,x:px,y:py,size:safeSize},b))||[state,...state.neighbors].some(n=>n.urbanism?.jobs?.some(j=>j.phase==='demolition'&&buildingsOverlap({type,x:px,y:py,size:safeSize},{type:j.type,size:j.size,...j.position})));
     if (overlap) return { ok: false, message: '这里已有建筑，请选择旁边的空地。' };
     const costs = constructionCosts(state,definition,safeSize,px,py);
@@ -1242,7 +1326,7 @@
     if(state.expeditions.some(e=>Math.hypot(e.x-px,e.y-py)<180))return {ok:false,message:'已有探索队前往这一带。'};
     pay(state, costs);
     const origin=nearestSettlement(state,px,py),land=terrain(state,px,py);
-    const distance=Math.hypot(px-origin.x,py-origin.y),roads=1+Math.min(.5,count(state,'path')*.035+count(state,'road')*.06+count(state,'bridge')*.06+count(state,'postoffice')*.05);
+    const distance=Math.hypot(px-origin.x,py-origin.y),roads=1+Math.min(.5,count(state,'path')*.035+count(state,'bridge')*.06+count(state,'postoffice')*.05);
     const duration=Math.max(1.5,(2+distance/180+(land.mountain?1.5:land.water?2:land.forest?.5:0))/roads);
     const expedition={id:`expedition-${++state.expeditionSerial}`,x:px,y:py,fromX:origin.x,fromY:origin.y,started:state.elapsed,duration,progress:0};
     state.expeditions.push(expedition);
@@ -1290,24 +1374,26 @@
     if(state.settlements.some(t=>Math.hypot(t.x-px,t.y-py)<220))return {ok:false,message:'离现有聚落太近。'};
     const sources=state.settlements.filter(t=>t.population>=14),source=sources.sort((a,b)=>Math.hypot(a.x-px,a.y-py)-Math.hypot(b.x-px,b.y-py))[0];
     if(!source)return {ok:false,message:'需要一个能迁出十四位居民的聚落。'};
+    const industrial=isIndustrialized(state),type=industrial?'brickhouse':state.era==='medieval'?'townhouse':'hut';
+    const buildings=[[-23,-13],[19,-12],[4,23]].map(([dx,dy])=>({type,x:px+dx,y:py+dy,housingOverride:7}));
+    if(!industrial)buildings.push({type:'fire',x:px,y:py});
+    if(buildings.some(b=>!buildingTerrain(state,b).ok))return {ok:false,message:'新聚落需要足够的陆地来安置所有建筑。'};
     const cost={food:55,wood:65,stone:12};
     if(!enough(state,cost))return {ok:false,message:'新聚落需要 55 粮食、65 木材和 12 石材。',cost};
     const safeName=String(name??generatedName(state,'town',state.settlements.length)).trim();
     if(!safeName||safeName.length>18||/[\u0000-\u001f\u007f]/.test(safeName))return {ok:false,message:'请输入 1 至 18 个字的聚落名称。'};
     if(state.settlements.some(t=>t.name===safeName))return {ok:false,message:'已有同名聚落，请换一个名称。'};
-    return {ok:true,x:px,y:py,name:safeName,sourceId:source.id,cost};
+    return {ok:true,x:px,y:py,name:safeName,sourceId:source.id,cost,buildings};
   }
   function settle(state,x,y,name) {
     if(state.startMode==='governance'&&!state.governance?.delegating)return {ok:false,message:'执政模式只能通过政策间接影响此项事务。'};
     const preview=settlementPreview(state,x,y,name);if(!preview.ok)return preview;
-    const {x:px,y:py,name:safeName,sourceId,cost}=preview;
+    const {x:px,y:py,name:safeName,sourceId,cost,buildings}=preview;
     pay(state,cost);
     let id=`settlement-${state.settlements.length}`;while(state.settlements.some(c=>c.id===id)||state.neighbors.some(n=>n.cities?.some(c=>c.id===id)))id+='-new';
     state.settlements.find(t=>t.id===sourceId).population-=14;
     state.settlements.push({id,name:safeName,x:px,y:py,population:14,level:0});
-    const industrial=isIndustrialized(state),type=industrial?'brickhouse':state.era==='medieval'?'townhouse':'hut';
-    [[-23,-13],[19,-12],[4,23]].forEach((p,index)=>state.buildings.push({id:`${id}-home-${index}`,type,x:px+p[0],y:py+p[1],progress:100,status:'complete',size:1,housingOverride:7,settlementId:id}));
-    if(!industrial)state.buildings.push({id:`${id}-fire`,type:'fire',x:px,y:py,progress:100,status:'complete',size:1,settlementId:id});
+    buildings.forEach((b,index)=>state.buildings.push({...b,id:b.type==='fire'?`${id}-fire`:`${id}-home-${index}`,progress:100,status:'complete',size:1,settlementId:id}));
     root.CivilSociety?.initialize(state);
     event(state,'milestone',`${safeName}落成`,'十四位居民迁入新聚落。',{settlementId:id,x:px,y:py});
     return {ok:true,message:`${safeName}成为新的聚落`,settlementId:id};
@@ -1450,7 +1536,7 @@
           const executor=policyExecutors.find(e=>e.id===p.executor);
           if(p.duration&&state.elapsed-p.started>=p.duration)p.active=false;
           const spread=Math.max(...p.clauses.map(id=>policyDefinitions.find(d=>d.id===id)?.spreadYears||4)),local=scopeSettlements(state,p),home=state.settlements[0];
-          const roads=1+count(state,'path')*.03+count(state,'road')*.07+count(state,'bridge')*.05+count(state,'tram')*.1+count(state,'postoffice')*.08;
+          const roads=1+count(state,'path')*.03+count(state,'bridge')*.05+count(state,'tram')*.1+count(state,'postoffice')*.08;
           p.localCoverage ||= Object.fromEntries(local.map(s=>[s.id,p.coverage||0]));
           for(const s of local){const distance=1+Math.hypot(s.x-home.x,s.y-home.y)/600,resistance=1+clamp(p.resistance||0,0,85)/80;p.localAge ||= {};if(p.active){p.localAge[s.id]=(p.localAge[s.id]||0)+policyDt*(state.startMode==='governance'?8:1)*(root.CivilPolitics?.compliance(state,s.id,p.executor)??1)*(executor?.efficiency||1)*roads*(root.CivilStatecraft.initialize(state).cooldowns.audit>state.elapsed?1.2:1)/(distance*Math.max(1,local.length*.75)*resistance)*10/Math.max(4,spread);p.localCoverage[s.id]=Math.max(p.localCoverage[s.id]||0,root.CivilStatecraft.curve(p.localAge[s.id])*100);}else p.localCoverage[s.id]=Math.max(0,(p.localCoverage[s.id]||0)-6*policyDt);}
           p.coverage=local.reduce((n,s)=>n+p.localCoverage[s.id]*s.population,0)/Math.max(1,local.reduce((n,s)=>n+s.population,0));
@@ -1555,7 +1641,7 @@
     policies: policyDefinitions,
     reforms: reformDefinitions,
     craftProducts,technologySummary,developmentFrontier,economicCapacity,tribalIntegrationOffer,queueDiplomacy,diplomacyTick,
-    buildingBounds, buildingsOverlap, occupiedBuildings, demolitionPreview, demolish, demolitionTick,
+    buildingBounds, constructionBounds, buildingTerrain, buildingsOverlap, occupiedBuildings, demolitionPreview, demolish, demolitionTick,
     prosperityTrust, populationChange, populationLimits: POPULATION_LIMITS,
     create, tick, build, togglePolicy, reform, explore, settle, settlementPreview, generatedName,stats, setBudget,
     available, isExplored, historicalTags,

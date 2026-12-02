@@ -27,7 +27,7 @@ check('wartime slows foreign growth and losses still reduce population',()=>{
  const peaceful=E.initialize(plain(s));peaceful.warfare.wars=[];E.tick(s,1);E.tick(peaceful,1);assert.ok(n.population<peaceful.neighbors[0].population);assert.ok(n.resources.food<peaceful.neighbors[0].resources.food);assert.ok(s.warfare.wars[0].enemySupply>=0);
 });
 check('six resources and seven new buildings have real data and unlocks',()=>{
- const s=village();assert.equal(E.resources.length,11);assert.equal(E.buildings.length,67);assert.ok(E.available(s,E.buildings.find(d=>d.id==='claypit')).ok);assert.ok(E.available(s,E.buildings.find(d=>d.id==='storehouse')).ok);assert.ok(!E.available(s,E.buildings.find(d=>d.id==='ironmine')).ok);
+ const s=village();assert.equal(E.resources.length,11);assert.ok(!E.buildings.some(d=>['canal','road'].includes(d.id)));assert.ok(E.available(s,E.buildings.find(d=>d.id==='claypit')).ok);assert.ok(E.available(s,E.buildings.find(d=>d.id==='storehouse')).ok);assert.ok(!E.available(s,E.buildings.find(d=>d.id==='ironmine')).ok);
 });
 check('production recipes consume inputs and supplies receive actual household use',()=>{
  const s=village();s.population=100;s.resources.iron=10;s.resources.cloth=20;s.resources.wood=100;s.resources.food=100;

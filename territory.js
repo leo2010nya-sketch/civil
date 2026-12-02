@@ -61,7 +61,7 @@
     const add=(type,size,min,max,index)=>{const d=defs.get(type);for(let i=0;i<180;i++){const a=(i+index*17)*2.399963,r=min+i*17%Math.max(1,max-min),x=c.x+Math.cos(a)*r,y=c.y+Math.sin(a)*r,t=root.CivilTerrain.sample(x,y,s.seed,s.geographyVersion||1);if(x<24||y<24||x>4072||y>4072||t.water)continue;
       const gx=Math.floor(x/cell),gy=Math.floor(y/cell);let blocked=false;
       for(let yy=gy-2;yy<=gy+2&&!blocked;yy++)for(let xx=gx-2;xx<=gx+2;xx++)if(grid.get(xx+':'+yy)?.some(b=>E().buildingsOverlap({type,x,y,size},b))){blocked=true;break;}
-      if(blocked)continue;const b={id:'transferred-'+(++s.buildingSerial),type,size,x,y,settlementId:id,status:'complete',progress:100,started:s.year};out.push(b);insert(b);return true;}return false;};
+      if(blocked||!E().buildingTerrain(s,{type,x,y,size}).ok)continue;const b={id:'transferred-'+(++s.buildingSerial),type,size,x,y,settlementId:id,status:'complete',progress:100,started:s.year};out.push(b);insert(b);return true;}return false;};
     if(!founding)['council','market','granary','workshop','well','warehouse'].forEach((t,i)=>add(t,1,25,165,i));
     const homeCount=Math.min(100,Math.ceil(c.population*1.08/210));
     for(let i=0;i<homeCount;i++)add('townhouse',3,65,325,i);

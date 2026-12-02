@@ -125,7 +125,7 @@
     const exemptShare = clamp((state.taxation.exemptNobles ? state.nobles.landShare : 0) + (state.taxation.exemptClergy ? church?.landShare || 0 : 0), 0, .8);
     const taxableShare = 1 - exemptShare;
     // Capacities are deliberately independent of CivilEngine.stats/effects.
-    const foodCapacity = 15 + people * .065 + (buildings.farm || 0) * 9 + (buildings.estate || 0) * 220 + (buildings.canal || 0) * 35;
+    const foodCapacity = 15 + people * .065 + (buildings.farm || 0) * 9 + (buildings.estate || 0) * 220;
     const production = (buildings.workshop || 0) * 3 + (buildings.forge || 0) * 18 + (buildings.machineworks || 0) * 32 + (buildings.factory || 0) * 48;
     const commerce = (buildings.market || 0) * 8 + (buildings.guildhall || 0) * 12 + (buildings.harbor || 0) * 16 + (buildings.fair || 0) * 10 + (buildings.bank || 0) * 12 + (buildings.exchange || 0) * 18;
     const supply = people > 0 && finite(state.resources?.food) > 0 ? clamp((foodCapacity + Math.min(finite(state.resources?.food), people * .3)) / Math.max(1, people * .3), 0, 1) : 0;
@@ -435,11 +435,12 @@
     emit(state,'五十年文化报告',`文化传承 ${Math.round(summary.tradition)}（${summary.tradition>=before.tradition?'+':''}${Math.round(summary.tradition-before.tradition)}）· 社会凝聚 ${Math.round(summary.cohesion)} · 教团影响 ${Math.round(summary.clergyInfluence)}。文化主要由人口流动、教育、贸易和地方传统共同形成。`,'society:culture-report:'+Math.floor(state.elapsed/50));
     const church=clergy(state), home=state.settlements?.[0];
     if(church&&church.influence>=72&&!c.churchCity&&home&&state.settlements.length<12){
+      const layout=[['hut',-22,-12],['hut',24,16],['hut',-5,34],['farm',62,-36],['shrine',-55,50]];
       let spot=null;
-      for(let i=1;i<80&&!spot;i++){const a=i*2.399963,r=900+(i%7)*80,p={x:home.x+Math.cos(a)*r,y:home.y+Math.sin(a)*r};if(p.x>80&&p.y>80&&p.x<4016&&p.y<4016&&!state.settlements.some(s=>Math.hypot(s.x-p.x,s.y-p.y)<500)&&!root.CivilTerrain.sample(p.x,p.y,state.seed,state.geographyVersion||1).water)spot=p;}
+      for(let i=1;i<80&&!spot;i++){const a=i*2.399963,r=900+(i%7)*80,p={x:home.x+Math.cos(a)*r,y:home.y+Math.sin(a)*r};if(p.x>80&&p.y>80&&p.x<4016&&p.y<4016&&!state.settlements.some(s=>Math.hypot(s.x-p.x,s.y-p.y)<500)&&layout.every(([type,dx,dy])=>root.CivilEngine.buildingTerrain(state,{type,x:p.x+dx,y:p.y+dy}).ok))spot=p;}
       if(spot){const id='church-city-'+(++state.settlementSerial);const city={id,name:'圣城',x:spot.x,y:spot.y,population:18,level:0,radius:150,territoryRadius:300,founded:state.elapsed,architectureRegion:'sacred'};state.settlements.push(city);state.explored.push({x:city.x,y:city.y,radius:360});
         const add=(type,dx,dy)=>{const bid='building-'+(++state.buildingSerial);state.buildings.push({id:bid,type,x:spot.x+dx,y:spot.y+dy,size:1,status:'complete',progress:100,settlementId:id,started:state.year});};
-        add('hut',-22,-12);add('hut',24,16);add('hut',-5,34);add('farm',62,-36);add('shrine',-55,50);
+        for(const entry of layout)add(...entry);
         state.population=state.settlements.reduce((n,s)=>n+s.population,0);c.regions[id]={tradition:64,cohesion:82,faith:{local:8,organized:88,secular:4},identity:city.name,festivalUntil:0,preservationUntil:0};c.churchCity=id;emit(state,'远方教会城市建立','宗教组织在远离核心的地区建立了教会城市，成为朝圣、教育与跨地区联络的中心。','society:church-city');}
     }
   }

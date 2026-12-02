@@ -1,5 +1,6 @@
 (function (root) {
   'use strict';
+  const pixelSize = 4;
   const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
   const mix = (a,b,t) => a+(b-a)*t;
   function hash(x,y,seed) { let h=Math.imul((x|0)^seed,374761393)+Math.imul(y|0,668265263);h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967295; }
@@ -15,8 +16,8 @@
     const value={joinX,joinY,length,side,north,slope,lakes:[{x:joinX+side*length,y:joinY+north*length*slope,rx:62+hash(8,8,seed+917)*58,ry:46+hash(9,9,seed+918)*45},{x:2048+Math.cos(angle)*distance,y:2048+Math.sin(angle)*distance,rx:48+hash(10,10,seed+919)*65,ry:35+hash(11,11,seed+920)*58}]};
     if(cache.size>5)cache.delete(cache.keys().next().value);cache.set(seed,value);return value;
   }
-  function legacySample(x,y,seed) {
-    const geo=geography(seed),n=fbm(x/570,y/570,seed),ridge=fbm(x/310,y/310,seed+340);
+  function legacySample(x,y,seed,waterOnly=false) {
+    const geo=geography(seed),n=fbm(x/570,y/570,seed);
     const radial=Math.hypot((x-2048)/(1580+hash(seed,9,seed+810)*240),(y-2048)/(1560+hash(8,seed,seed+811)*290));
     const elevation=1-radial+(fbm(x/690,y/690,seed+820)-.48)*.82+(n-.5)*.2;
     let river=Math.abs(x-riverX(y,seed));
@@ -25,6 +26,8 @@
     if(branch>=0&&branch<=geo.length){const by=geo.joinY+geo.north*branch*geo.slope+Math.sin(branch/geo.length*Math.PI*2)*42+Math.sin(branch/83)*11;const distance=Math.abs(y-by)/Math.sqrt(1+geo.slope*geo.slope);if(distance<river){river=distance;width=6.5+(1-branch/geo.length)*3;}}
     let lake=10;for(const p of geo.lakes)lake=Math.min(lake,Math.hypot((x-p.x)/p.rx,(y-p.y)/p.ry)+(n-.5)*.22);
     const sea=elevation<.1,water=sea||lake<1||river<width,shore=!water&&(elevation<.16||lake<1.12||river<width+13);
+    if (waterOnly) return {n,sea,lake:lake<1,river:river<width};
+    const ridge=fbm(x/310,y/310,seed+340);
     const mountain=!water&&!shore&&ridge>.69&&Math.hypot(x-2048,y-2048)>520,forest=!water&&!shore&&fbm(x/320,y/320,seed+59)>.47;
     return {x,y,water,shore,mountain,forest,ridge,n,river,width,biome:sea?'海域':lake<1?'湖泊':water?'河流':shore?(elevation<.16?'海岸':lake<1.12?'湖岸':'河岸'):mountain?'岩岭':forest?'林地':river<170?'河谷草甸':'草原',fertility:water?0:clamp(90-river*.07+n*25,12,98),wood:forest?85:24,stone:mountain?90:28};
   }
@@ -35,20 +38,27 @@
     const orient=(u,v)=>({x:2048+u*cos-v*sin,y:2048+u*sin+v*cos});
     const out={rotation,cos,sin,continents:[{...orient(-390,0),rx:1150,ry:1650},{...orient(1330,100),rx:530+hash(2,3,seed)*100,ry:1350}],islands:[]};
     for(let i=0;i<11;i++){const a=i*2.399+rotation,r=1500+hash(i,2,seed+2010)*500;out.islands.push({x:clamp(2048+Math.cos(a)*r,170,3926),y:clamp(2048+Math.sin(a)*r,170,3926),rx:85+hash(i,3,seed)*130,ry:90+hash(i,4,seed)*130});}
+    out.landmasses=[...out.continents,...out.islands];
     worldCache.set(seed,out);if(worldCache.size>8)worldCache.delete(worldCache.keys().next().value);return out;
   }
-  function sample(x,y,seed,version=2){
-    const p=legacySample(x,y,seed);if(version<2)return {...p,region:'temperate',landform:p.mountain?'mountain':'plain',buildCost:1,foodFactor:1};
-    const g=world(seed),dx=x-2048,dy=y-2048,u=dx*g.cos+dy*g.sin,v=-dx*g.sin+dy*g.cos;
+  function sample(x,y,seed,version=2,waterOnly=false){
+    const p=legacySample(x,y,seed,waterOnly);
+    if(version<2&&waterOnly)return p.sea?'海域':p.lake?'湖泊':p.river?'河流':null;
+    if(version<2)return {...p,region:'temperate',landform:p.mountain?'mountain':'plain',buildCost:1,foodFactor:1};
+    const g=world(seed),dx=x-2048,dy=y-2048,u=dx*g.cos+dy*g.sin;
+    const valley=(1-Math.hypot(dx,dy)/720)*.5;
+    if(waterOnly&&valley>=.035)return p.sea?null:p.lake?'湖泊':p.river?'河流':null;
     let field=-10,continent=-1;
-    for(const [i,c] of [...g.continents,...g.islands].entries()){
+    for(let i=0;i<g.landmasses.length;i++){
+      const c=g.landmasses[i];
       const value=1-Math.hypot((x-c.x)/c.rx,(y-c.y)/c.ry)+(p.n-.5)*.36;
       if(value>field){field=value;continent=i;}
     }
     // An unbroken sea channel separates the second continent. The starting
     // river valley remains habitable; old saves retain their original geography.
     if(u>760&&u<920)field=Math.min(field,-.08);
-    field=Math.max(field,(1-Math.hypot(dx,dy)/720)*.5);
+    field=Math.max(field,valley);
+    if(waterOnly)return field<.035?'海域':p.sea?null:p.lake?'湖泊':p.river?'河流':null;
     const sea=field<.035,water=sea||(!p.water?false:p.biome!=='海域');
     const moisture=fbm(x/770,y/770,seed+2400),heat=clamp(1-Math.abs(y-2360)/2300+(noise(x/1300,y/1300,seed+2401)-.5)*.5,0,1);
     // Broad seeded climate bands provide readable regions instead of speckles.
@@ -74,5 +84,19 @@
     }
     if(treeCache.size>3)treeCache.delete(treeCache.keys().next().value);treeCache.set(cacheKey,result);return result;
   }
-  root.CivilTerrain={sample,trees,hash,noise,fbm,riverX,world};
+  const waterGrids = new Map(), waterTypes=[undefined,null,'海域','湖泊','河流'];
+  function waterAt(x,y,seed,version) {
+    if(x%pixelSize||y%pixelSize||x<0||y<0||x>=4096||y>=4096)return sample(x,y,seed,version,true);
+    const key=seed+':'+version, width=4096/pixelSize;
+    let grid=waterGrids.get(key);
+    if(!grid){
+      if(waterGrids.size>=4)waterGrids.delete(waterGrids.keys().next().value);
+      grid=new Uint8Array(width*width);
+      waterGrids.set(key,grid);
+    }
+    const index=y/pixelSize*width+x/pixelSize;
+    if(!grid[index])grid[index]=waterTypes.indexOf(sample(x,y,seed,version,true));
+    return waterTypes[grid[index]];
+  }
+  root.CivilTerrain={pixelSize,sample,waterAt,trees,hash,noise,fbm,riverX,world};
 })(typeof window!=='undefined'?window:globalThis);

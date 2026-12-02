@@ -20,7 +20,7 @@ function richCity(population=10000){
  // Controlled legacy terrain isolates progression gates from biome productivity.
  s.geographyVersion=1;
  s.cityFounded=true;
- for(const type of ['council','market','granary','workshop','school','well','canal','quarry','lumber','bridge','path'])complete(s,type);
+ for(const type of ['council','market','granary','workshop','school','well','farm','quarry','lumber','bridge','path'])complete(s,type);
  s.neighbors=[];s.hostiles=[];s.hostileAt=1e9;
  setPopulation(s,population);s.knowledge=300;s.currency={adopted:true,introducedAt:0};
  s.resources={...s.resources,food:200000,wood:200000,stone:200000,treasury:200000};
@@ -39,7 +39,7 @@ function freePlot(s,type,home=s.settlements[0]){
  const d=definition(type);
  for(let i=0;i<300;i++){
   const a=i*2.399963,r=100+Math.floor(i/12)*16,x=home.x+Math.cos(a)*r,y=home.y+Math.sin(a)*r;
-  if(T.sample(x,y,s.seed).water||!E.isExplored(s,x,y))continue;
+  if(!E.buildingTerrain(s,{type,x,y}).ok||!E.isExplored(s,x,y))continue;
   if(E.occupiedBuildings(s).some(b=>E.buildingsOverlap({type,x,y,size:1},b)))continue;
   return{x,y};
  }
@@ -116,7 +116,7 @@ check('water mills require a riverside site and rejected inland construction doe
   const d=definition('watermill');
   for(let i=0;i<400;i++){
    const a=i*2.399963,r=150+Math.floor(i/15)*10,x=home.x+Math.cos(a)*r,y=home.y+Math.sin(a)*r,p=T.sample(x,y,s.seed);
-   if(p.water||!E.isExplored(s,x,y)||(river?p.river>100:p.river<180))continue;
+   if(!E.buildingTerrain(s,{type:'watermill',x,y}).ok||!E.isExplored(s,x,y)||(river?p.river>100:p.river<180))continue;
    if(E.occupiedBuildings(s).some(b=>E.buildingsOverlap({type:'watermill',x,y,size:1},b)))continue;
    return {x,y};
   }

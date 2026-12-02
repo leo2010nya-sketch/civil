@@ -7,7 +7,7 @@
   const mix = (a, b, t) => a + (b - a) * t;
   const smooth = t => t * t * (3 - 2 * t);
   const makeCanvas = (width, height) => { const c = document.createElement('canvas'); c.width = width; c.height = height; return c; };
-  const clearingRadii = {farm:35,estate:68,canal:45,quarry:30,factory:44,hospital:38,power:45,research:46,palisade:40,watchtower:17,wall:55,windmill:28,watermill:32,warehouse:32,townhouse:25,apartment:34,clinic:26,academy:32,machineworks:38,publicschool:37,railstation:45,steamplant:40,shrine:18,temple:37,plaza:32,theater:37,printing:29,museum:43,manor:44,castle:55,guildhall:34,inn:29,harbor:46,fair:40,road:35,aqueduct:52,sewer:33,tram:48,taxoffice:33,brickhouse:27,barracks:38,bank:39,mint:30,exchange:38,postoffice:27,claypit:27,ironmine:34,coalmine:34,toolworks:29,weaving:27,apothecary:28,storehouse:26};
+  const clearingRadii = {farm:35,estate:68,quarry:30,factory:44,hospital:38,power:45,research:46,palisade:40,watchtower:17,wall:55,windmill:28,watermill:32,warehouse:32,townhouse:25,apartment:34,clinic:26,academy:32,machineworks:38,publicschool:37,railstation:45,steamplant:40,shrine:18,temple:37,plaza:32,theater:37,printing:29,museum:43,manor:44,castle:55,guildhall:34,inn:29,harbor:46,fair:40,aqueduct:52,sewer:33,tram:48,taxoffice:33,brickhouse:27,barracks:38,bank:39,mint:30,exchange:38,postoffice:27,claypit:27,ironmine:34,coalmine:34,toolworks:29,weaving:27,apothecary:28,storehouse:26};
 
   function hash(x, y, seed) {
     let h = Math.imul((x | 0) ^ seed, 374761393) + Math.imul(y | 0, 668265263);
@@ -166,39 +166,48 @@
     }
 
     generate() {
-      const res = 1024;
+      const step = window.CivilTerrain.pixelSize, res = SIZE / step;
       this.terrain = makeCanvas(res, res);
       const c = this.terrain.getContext('2d');
       const img = c.createImageData(res, res);
       for (let y = 0; y < res; y++) {
         for (let x = 0; x < res; x++) {
-          const wx = x * 4, wy = y * 4;
+          const wx = x * step, wy = y * step;
           const p = this.sample(wx, wy);
           const grain = (hash(x, y, this.seed + 191) - .5) * 7;
           const grassPatch = (fbm(wx / 83, wy / 83, this.seed + 600) - .48) * 35;
           let red, green, blue;
-          if(p.region==='arid'&&!p.water){red=136+p.n*33;green=111+p.n*28;blue=67+p.n*20;}
-          else if(p.region==='tropical'&&!p.water){red=33+p.n*25;green=75+p.n*36;blue=51+p.n*24;}
-          else if(p.landform==='basin'&&!p.water){red=73+p.n*30;green=108+p.n*40;blue=65+p.n*22;}
-          else if(p.landform==='hill'&&!p.water){const contour=Math.sin((p.ridge-.5)*125)*5;red=96+p.n*29+contour;green=105+p.n*30+contour;blue=75+p.n*22;}
-          else if(p.region==='cold'&&!p.water){red=101+p.n*32;green=117+p.n*30;blue=109+p.n*32;}
+          if(p.region==='arid'&&!p.water){red=170+p.n*36;green=143+p.n*32;blue=86+p.n*22;}
+          else if(p.region==='tropical'&&!p.water){red=40+p.n*34;green=104+p.n*46;blue=54+p.n*28;}
+          else if(p.landform==='basin'&&!p.water){red=88+p.n*36;green=128+p.n*52;blue=70+p.n*26;}
+          else if(p.landform==='hill'&&!p.water){const contour=Math.sin((p.ridge-.5)*125)*5;red=104+p.n*34+contour;green=120+p.n*40+contour;blue=74+p.n*24;}
+          else if(p.region==='cold'&&!p.water){red=128+p.n*40;green=146+p.n*38;blue=140+p.n*40;}
           else if (p.water) {
             const ripple = noise(wx / 65, wy / 65, this.seed + 33);
-            red = 34 + ripple * 12; green = 67 + ripple * 17; blue = 65 + ripple * 14;
+            red = 40 + ripple * 16; green = 98 + ripple * 24; blue = 128 + ripple * 26;
           } else if (p.shore) {
-            red = 107 + p.n * 20; green = 112 + p.n * 21; blue = 77 + p.n * 16;
+            red = 196 + p.n * 28; green = 178 + p.n * 26; blue = 128 + p.n * 20;
           } else if (p.mountain) {
             const shade = (p.ridge - .69) * 205;
-            red = 85 + shade; green = 96 + shade; blue = 78 + shade;
+            red = 128 + shade; green = 142 + shade; blue = 132 + shade;
+            // Snow highlight cap on highest ridges
+            if (p.ridge > .92) { const snowBlend = (p.ridge - .92) / .08; red = clamp(red + snowBlend * 60, 0, 255); green = clamp(green + snowBlend * 55, 0, 255); blue = clamp(blue + snowBlend * 55, 0, 255); }
           } else {
             const rolling = noise(wx / 155, wy / 155, this.seed + 8);
-            red = 66 + p.n * 42 + rolling * 11;
-            green = 88 + p.n * 47 + rolling * 11;
-            blue = 58 + p.n * 26 + rolling * 6;
+            red = 78 + p.n * 50 + rolling * 13;
+            green = 110 + p.n * 58 + rolling * 14;
+            blue = 58 + p.n * 30 + rolling * 7;
             red += grassPatch * .65; green += grassPatch; blue += grassPatch * .35;
             const dry = noise(wx / 48, wy / 48, this.seed + 411);
-            if (dry > .68) { red += (dry - .68) * 70; green += (dry - .68) * 30; blue -= (dry - .68) * 15; }
-            if (p.forest) { red -= 9; green -= 10; blue -= 5; }
+            // Increased dry patch contrast
+            if (dry > .66) { red += (dry - .66) * 90; green += (dry - .66) * 36; blue -= (dry - .66) * 22; }
+            if (p.forest) {
+              // Forest ambient occlusion: darken forest floor
+              red -= 14; green -= 16; blue -= 8;
+              // Dappled light variation
+              const dapple = noise(wx / 22, wy / 22, this.seed + 777);
+              if (dapple > .72) { red += 18; green += 22; blue += 10; }
+            }
           }
           const i = (y * res + x) * 4;
           img.data[i] = clamp(red + grain, 0, 255);
@@ -271,7 +280,7 @@
       this.currentEra = this.visualEra();
       const c = this.sceneCtx, z = this._view.zoom;
       c.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
-      c.fillStyle = '#112021'; c.fillRect(0, 0, this.width, this.height);
+      c.fillStyle = '#0d2a3f'; c.fillRect(0, 0, this.width, this.height);
       c.save(); c.translate(this.width / 2, this.height / 2); c.scale(z, z); c.translate(-this._view.x, -this._view.y);
       c.imageSmoothingEnabled = true;
       const view = { left: this._view.x - this.width / z / 2 - 50, right: this._view.x + this.width / z / 2 + 50, top: this._view.y - this.height / z / 2 - 60, bottom: this._view.y + this.height / z / 2 + 60 };
@@ -323,7 +332,7 @@
       c.restore();
       this.drawFog(c, cached ? keys.fog : null);
       const vignette = c.createRadialGradient(this.width / 2, this.height / 2, this.height * .22, this.width / 2, this.height / 2, Math.max(this.width, this.height) * .68);
-      vignette.addColorStop(0, '#06101100'); vignette.addColorStop(1, '#07101267');
+      vignette.addColorStop(0, '#06101100'); vignette.addColorStop(1, '#06101255');
       c.fillStyle = vignette; c.fillRect(0, 0, this.width, this.height);
       const display = this.ctx;
       display.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -433,13 +442,15 @@
       for (const n of nations) {
         if(n.assets?.length){this.foreignBuildings.push(...n.assets.map(b=>({...b,nationId:n.nationId})));continue;}
         const developed = this.currentEra !== 'village' || n.population >= 1000;
-        const buildings = [{ x:n.x, y:n.y, type:developed?'castle':'council', size:1.5, status:'complete', nationId:n.nationId }];
+        const hall = { x:n.x, y:n.y, type:developed?'castle':'council', size:1.5, status:'complete', nationId:n.nationId };
+        const buildings = window.CivilEngine.buildingTerrain(this.state,hall).ok ? [hall] : [];
         for (let i = 0; i < 28 + 4 * Math.min(8,Math.max(0,Math.floor(Math.log2(Math.max(1,n.population/1000))))); i++) {
           const angle = i * 2.399963 + hash(i, 9, this.seed) * .18;
           const radius = 38 + Math.sqrt(i) * 19;
           const x = n.x + Math.cos(angle) * radius, y = n.y + Math.sin(angle) * radius * .8;
-          if (this.sample(x, y).water || buildings.some(b => Math.hypot(b.x-x, b.y-y) < 25)) continue;
-          buildings.push({ x, y, type:i===2?'market':i===5?'granary':i===8?'workshop':i>23?'farm':developed?'townhouse':'hut', size:i>23?1:1.25, status:'complete', nationId:n.nationId });
+          const asset = { x, y, type:i===2?'market':i===5?'granary':i===8?'workshop':i>23?'farm':developed?'townhouse':'hut', size:i>23?1:1.25, status:'complete', nationId:n.nationId };
+          if (buildings.some(b => Math.hypot(b.x-x, b.y-y) < 25) || !window.CivilEngine.buildingTerrain(this.state,asset).ok) continue;
+          buildings.push(asset);
         }
         this.foreignBuildings.push(...buildings);
       }
@@ -591,10 +602,16 @@
     }
 
     drawWater(c, points, time) {
-      c.save(); c.strokeStyle = '#a6c8b329'; c.lineWidth = .75 / this._view.zoom;
+      c.save(); c.strokeStyle = '#78c8e855'; c.lineWidth = .75 / this._view.zoom;
       for (const {x, y} of points) {
         const shift = Math.sin(time * .0005 + y) * 3;
         c.beginPath(); c.moveTo(x - 4 + shift, y); c.quadraticCurveTo(x + shift, y - 1.4, x + 5 + shift, y); c.stroke();
+      }
+      // Specular glint highlights on bright water pixels
+      c.fillStyle = '#e8f8ff66';
+      for (const {x, y} of points) {
+        const glint = Math.sin(time * .0007 + x * .08 + y * .11);
+        if (glint > .82) { c.fillRect(x + 2, y - 1, 2, 1); }
       }
       c.restore();
     }
@@ -611,16 +628,15 @@
         let from = home, distance = Math.hypot(b.x - home.x, b.y - home.y);
         for (let j = 0; j < index; j++) {
           const previous = buildings[j];
-          if (previous.settlementId !== b.settlementId || previous.status === 'failed' || previous.type === 'farm' || previous.type === 'canal') continue;
+          if (previous.settlementId !== b.settlementId || previous.status === 'failed' || previous.type === 'farm') continue;
           const d = Math.hypot(b.x - previous.x, b.y - previous.y);
           if (d < distance) { from = previous; distance = d; }
         }
         const bend = Math.min(18, distance * .18), dx = b.x - from.x, dy = b.y - from.y;
         const offset = (hash(Math.round(b.x), Math.round(b.y), this.seed + 761) - .5) * bend * 2;
         const curve = () => { c.beginPath(); c.moveTo(from.x, from.y); c.bezierCurveTo(from.x + dx * .35 - dy / Math.max(1, distance) * offset, from.y + dy * .35 + dx / Math.max(1, distance) * offset, from.x + dx * .72 + dy / Math.max(1, distance) * offset * .4, from.y + dy * .72 - dx / Math.max(1, distance) * offset * .4, b.x, b.y); };
-        const paved = this.currentEra !== 'village' || b.type === 'road';
-        c.strokeStyle = paved ? '#414b424f' : '#4a4b333e'; c.lineWidth = b.type === 'path' || b.type === 'road' ? 9 : 5.4; curve(); c.stroke();
-        c.strokeStyle = paved ? '#a0a18a70' : '#ad9e7055'; c.lineWidth = b.type === 'path' || b.type === 'road' ? 5 : 2.6; curve(); c.stroke();
+        c.strokeStyle = '#4a4b333e'; c.lineWidth = b.type === 'path' ? 9 : 5.4; curve(); c.stroke();
+        c.strokeStyle = '#ad9e7055'; c.lineWidth = b.type === 'path' ? 5 : 2.6; curve(); c.stroke();
       }
       c.restore();
     }
@@ -634,7 +650,7 @@
         c.strokeStyle='#7c7350';c.lineWidth=2.5;c.beginPath();c.moveTo(0,4);c.quadraticCurveTo(-4,-s*.6,0,-s*1.4);c.stroke();
         for(let i=0;i<7;i++){const a=i*TAU/7;c.strokeStyle=i%2?'#4d8060':'#2a6649';c.lineWidth=3;c.beginPath();c.moveTo(0,-s*1.4);c.quadraticCurveTo(Math.cos(a)*s*.6,-s*1.4+Math.sin(a)*s*.5-4,Math.cos(a)*s,-s*1.4+Math.sin(a)*s*.6+5);c.stroke();}
       }else if(o.kind==='dry'){c.strokeStyle='#837d52';c.lineWidth=2;c.beginPath();c.moveTo(0,3);c.lineTo(0,-s);c.moveTo(0,-s*.5);c.lineTo(-s*.3,-s*.7);c.lineTo(-s*.3,-s);c.moveTo(0,-s*.4);c.lineTo(s*.3,-s*.5);c.lineTo(s*.3,-s*.8);c.stroke();}else if (o.kind === 'pine') {
-        const greens = n > .55 ? ['#2d4e3c', '#44664a', '#5a7954'] : ['#294839', '#3a5d43', '#4f7050'];
+        const greens = n > .55 ? ['#2a6e4a', '#4a8e55', '#72aa66'] : ['#235840', '#3a7248', '#5a8e5e'];
         // Overlapping irregular branch cushions form a broken spruce silhouette;
         // there are no repeated triangle symbols in the canopy.
         for (let i = 5; i >= 0; i--) {
@@ -650,6 +666,9 @@
           c.quadraticCurveTo(sway - wide * .5, y + s * .36, sway - wide, y + s * .23); c.fill();
           c.fillStyle = greens[1]; c.beginPath(); c.ellipse(sway - wide * .22, y + s * .06, Math.max(1, wide * .67), s * .15, -.25, 0, TAU); c.fill();
           c.fillStyle = greens[2] + 'a8'; c.beginPath(); c.ellipse(sway - wide * .36, y + s * .015, Math.max(.8, wide * .35), s * .075, -.3, 0, TAU); c.fill();
+          // Top-right highlight pixel cluster (simulated sunlight from upper-right)
+          c.fillStyle = '#c8e89088'; c.fillRect(sway + wide * .3, y - s * .08, Math.max(1, wide * .22), s * .07);
+          c.fillStyle = '#e4f4b066'; c.fillRect(sway + wide * .18, y - s * .12, Math.max(1, wide * .12), s * .04);
           for (let j = 0; j < 3; j++) {
             const v = hash(i * 5 + j, Math.round(o.y), this.seed + 727);
             c.fillStyle = j % 2 ? '#8a98613d' : '#183f3266';
@@ -657,7 +676,7 @@
           }
         }
       } else {
-        const greens = n > .65 ? ['#3e5037', '#657345', '#7c8651'] : n > .25 ? ['#334e37', '#496643', '#668053'] : ['#2e4938', '#3e5b43', '#547553'];
+        const greens = n > .65 ? ['#3f8a48', '#6aa251', '#8cb862'] : n > .25 ? ['#357040', '#4f8a4a', '#6fa258'] : ['#2a6440', '#3f7c48', '#5a9455'];
         c.fillStyle = greens[0]; c.beginPath(); c.ellipse(0, -s * .62, s * .79, s * .67, -.3, 0, TAU); c.fill();
         for (let i = 0; i < 7; i++) {
           const a = i * 2.399, radius = s * (.2 + (i % 3) * .12), x = Math.cos(a) * radius - s * .12, y = Math.sin(a) * radius * .7 - s * .75;
@@ -668,6 +687,9 @@
           c.fillStyle = i % 3 ? '#a1ac6b42' : '#1f422f55';
           c.fillRect(Math.cos(a) * radius - s * .2, Math.sin(a) * radius * .7 - s * .76, 1.6, 1.2);
         }
+        // Top-right sun highlight on leaf canopy
+        c.fillStyle = '#d4f09060'; c.beginPath(); c.ellipse(s * .28, -s * .95, s * .22, s * .16, .5, 0, TAU); c.fill();
+        c.fillStyle = '#ecf8b040'; c.fillRect(s * .15, -s * 1.08, s * .12, s * .08);
       }
       c.restore();
     }
@@ -680,7 +702,7 @@
     }
 
     drawReed(c, o) {
-      c.save(); c.strokeStyle = '#b1aa6e88'; c.lineWidth = .9;
+      c.save(); c.strokeStyle = '#c8d47a99'; c.lineWidth = .9;
       for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(o.x + i * 1.7, o.y); c.quadraticCurveTo(o.x + i * 1.9, o.y - o.size * .7, o.x + i * 1.6 - 1.5, o.y - o.size); c.stroke(); }
       c.restore();
     }
@@ -735,7 +757,7 @@
       else if (b.type === 'brickhouse') this.drawBrickHouse(c);
       else if (['shrine','temple','plaza','theater','printing','museum'].includes(b.type)) this.drawCulture(c,b.type,time);
       else if (['manor','castle','guildhall','inn','taxoffice','barracks'].includes(b.type)) this.drawMedievalCivic(c,b.type,era);
-      else if (['harbor','fair','road','aqueduct','sewer','tram'].includes(b.type)) this.drawInfrastructure(c,b.type,time,era);
+      else if (['harbor','fair','aqueduct','sewer','tram'].includes(b.type)) this.drawInfrastructure(c,b.type,time,era);
       else if(b.type==='adobe')this.drawRoofBlock(c,0,0,25,21,'#c4ac83','#a98d67');
       else if (b.type === 'hut' && era !== 'village') { if(era === 'industrial') this.drawBrickHouse(c); else this.drawRoofBlock(c,0,0,24,23,'#a59c7f','#906d51'); }
       else if (era !== 'village' && ['council','granary','workshop','school','forge','library','lumber'].includes(b.type)) this.drawEraCivic(c,b.type,time,era);
@@ -743,14 +765,12 @@
       else if (b.type === 'estate') this.drawEstate(c);
       else if (b.type === 'quarry') this.drawQuarry(c);
       else if (b.type === 'market') this.drawMarket(c);
-      else if (b.type === 'canal') this.drawCanal(c);
       else if (['palisade','watchtower','wall'].includes(b.type)) this.drawDefense(c,b.type);
       else if (b.type === 'windmill' || b.type === 'watermill') this.drawMill(c,b.type,incomplete?0:time);
       else if (b.type === 'townhouse' || b.type === 'apartment') this.drawDenseHousing(c,b.type);
       else if (['warehouse','clinic','academy','publicschool'].includes(b.type)) this.drawCivic(c,b.type);
       else if (['machineworks','railstation','steamplant'].includes(b.type)) this.drawIndustrial(c,b.type,incomplete?0:time);
       else if (['factory', 'hospital', 'power', 'research'].includes(b.type)) this.drawModern(c, b.type, time);
-      else if (b.type === 'path' && era !== 'village') this.drawInfrastructure(c,'road',time,era);
       else if (b.type === 'path' || b.type === 'bridge') this.drawBridge(c, b.type);
       else if (b.type === 'well') this.drawWell(c);
       else {
@@ -793,6 +813,8 @@
 
     drawLogistics(c,type){
       c.save();c.rotate(-.07);
+      // Deeper contact shadow for all logistics buildings
+      c.fillStyle='#16221660';c.beginPath();c.ellipse(5,16,36,22,0,0,TAU);c.fill();
       c.fillStyle='#26342775';c.beginPath();c.ellipse(3,10,34,21,0,0,TAU);c.fill();
       if(type==='claypit'){
         c.fillStyle='#a18b66';c.beginPath();c.ellipse(-2,3,28,19,0,0,TAU);c.fill();
@@ -956,7 +978,7 @@
 
     drawInfrastructure(c,type,time,era) {
       c.save();c.rotate(-.12);
-      if(type==='road'||type==='tram'){
+      if(type==='tram'){
         c.lineCap='round';c.strokeStyle='#6d766055';c.lineWidth=19;c.beginPath();c.moveTo(-38,7);c.bezierCurveTo(-10,3,8,-5,38,-7);c.stroke();
         c.strokeStyle=era==='industrial'?'#8a9482':'#b0a789';c.lineWidth=13;c.stroke();
         c.strokeStyle='#666e5c88';c.lineWidth=.7;for(let x=-32;x<34;x+=7){const y=-x*.2;c.beginPath();c.moveTo(x,y-6);c.lineTo(x+2,y+6);c.stroke();}
@@ -1154,6 +1176,11 @@
     drawFarm(c, b) {
       const land=b?this.sample(b.x,b.y):null,dry=land?.region==='arid';
       c.save();c.imageSmoothingEnabled=false;
+      // Soft contact shadow anchors the plot to the terrain.
+      c.fillStyle='#16201655';c.beginPath();c.ellipse(5,24,33,13,0,0,TAU);c.fill();
+      // Raised earth bed: south and east faces give the plot real thickness.
+      c.fillStyle=dry?'#4f3e28':'#3c3522';c.fillRect(-25,18,54,6);c.fillRect(25,-18,6,38);
+      c.fillStyle=dry?'#5e4a30':'#49412a';c.fillRect(25,-18,6,3);
       c.fillStyle=dry?'#806341':'#615437';c.fillRect(-27,-20,54,40);
       c.fillStyle='#92815b';c.fillRect(-27,-20,54,2);c.fillRect(-27,-18,2,38);
       const colors=dry?['#a19052','#b09b60','#8b8950']:['#7e8b4f','#a6a05b','#697946'];
@@ -1161,6 +1188,8 @@
         const x=-23+col*4,y=-16+row*5,shade=(col*7+row*3)%colors.length;
         c.fillStyle='#403e29';c.fillRect(x,y+3,3,1);c.fillStyle=colors[shade];c.fillRect(x,y,2,3);c.fillStyle='#b9b376';c.fillRect(x,y,1,1);
       }
+      // Top-edge sunlit rim and shaded lower rim read the bed as raised.
+      c.fillStyle='#c4b680';c.fillRect(-27,-20,54,1);c.fillStyle=dry?'#2f2516':'#241f13';c.fillRect(-27,18,52,2);
       c.fillStyle=dry?'#537870':'#536b55';c.fillRect(-1,-18,2,36);
       c.fillStyle='#8d7954';for(const x of [-27,25])for(const y of [-20,18])c.fillRect(x,y,2,3);
       c.restore();
@@ -1168,7 +1197,8 @@
 
     drawEstate(c) {
       c.save();c.rotate(-.12);
-      c.fillStyle='#a0956233';c.beginPath();c.ellipse(0,3,66,49,-.08,0,TAU);c.fill();
+      c.fillStyle='#1620164a';c.beginPath();c.ellipse(4,10,70,50,-.08,0,TAU);c.fill();
+      c.fillStyle='#a0956228';c.beginPath();c.ellipse(0,3,66,49,-.08,0,TAU);c.fill();
       for(const p of [[-34,-21],[25,-21],[-34,19],[25,19]]){
         c.save();c.translate(p[0],p[1]);c.scale(.9,.86);this.drawFarm(c);c.restore();
       }
@@ -1183,6 +1213,9 @@
 
     drawQuarry(c) {
       c.save(); c.rotate(-.18);
+      // Ground contact shadow
+      c.fillStyle='#1a241a60';c.beginPath();c.ellipse(4,14,36,16,0,0,TAU);c.fill();
+      // Pit walls: south-facing inner edge is darker, north-facing is lighter
       for (let i = 0; i < 4; i++) {
         const rx = 30 - i * 6, ry = 23 - i * 4;
         c.fillStyle = ['#827c60', '#9c967a', '#777d6a', '#545f53'][i];
@@ -1193,6 +1226,8 @@
           if (!j) c.moveTo(x, y); else c.lineTo(x, y);
         }
         c.closePath(); c.fill();
+        // South rim highlight per layer gives terraced depth
+        if(i<3){c.fillStyle=['#b8b490','#c4be9a','#a6a282'][i];c.beginPath();for(let j=10;j<14;j++){const a=j*TAU/24,r=.86+hash(j,i,this.seed+481)*.24;c.lineTo(Math.cos(a)*rx*r+1,Math.sin(a)*ry*r+2);}c.lineTo(Math.cos(14*TAU/24)*(rx-6)*.86+1,Math.sin(14*TAU/24)*(ry-4)*.86+2);for(let j=13;j>=10;j--){const a=j*TAU/24,r=.86+hash(j,i+1,this.seed+481)*.24;c.lineTo(Math.cos(a)*(rx-6)*r,Math.sin(a)*(ry-4)*r);}c.closePath();c.fill();}
       }
       for (let i = 0; i < 6; i++) this.drawRock(c, { x: 19 + (i % 3) * 4, y: 12 + Math.floor(i / 3) * 4, size: 3 + i % 2, shade: i % 2 });
       c.strokeStyle = '#a58d5c'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(-24, 9); c.lineTo(-14, 17); c.moveTo(-21, 7); c.lineTo(-25, 11); c.stroke(); c.restore();
@@ -1208,14 +1243,6 @@
         c.strokeStyle = '#d0bb876d'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-3, -13); c.lineTo(-3, 0); c.moveTo(4, -13); c.lineTo(4, 0); c.stroke();
         c.fillStyle = '#bca16e'; c.fillRect(-6, 4, 3, 2); c.fillRect(2, 4, 4, 2); c.restore();
       }
-    }
-
-    drawCanal(c) {
-      c.save(); c.rotate(.18);
-      this.drawFarm(c); c.translate(0, 3);
-      c.lineCap = 'round'; c.strokeStyle = '#a79d6b'; c.lineWidth = 10; c.beginPath(); c.moveTo(-33, -21); c.bezierCurveTo(-8, -17, -15, 18, 36, 16); c.stroke();
-      c.strokeStyle = '#416d67'; c.lineWidth = 5; c.stroke(); c.strokeStyle = '#91a99778'; c.lineWidth = 1; c.beginPath(); c.moveTo(-30, -21); c.bezierCurveTo(-8, -17, -15, 18, 33, 16); c.stroke();
-      c.restore();
     }
 
     drawModern(c, type, time) {
@@ -1312,9 +1339,11 @@
     }
 
     drawPreview(c) {
-      const p = this.pointer, info = this.sample(p.x, p.y), candidate={x:p.x,y:p.y,type:this.buildType||'hut',size:this.buildSize};
-      const bounds=window.CivilEngine.buildingBounds(candidate),occupied=window.CivilEngine.occupiedBuildings(this.state);
-      const valid=(!info.water||this.buildType==='bridge')&&this.isExplored(p.x,p.y)&&!occupied.some(b=>window.CivilEngine.buildingsOverlap(candidate,b));
+      const p = this.pointer, candidate={x:p.x,y:p.y,type:this.buildType||'hut',size:this.buildSize};
+      const E=window.CivilEngine, bounds=E.constructionBounds(candidate);
+      const key=[this.state.seed,this.state.geographyVersion,p.x,p.y,candidate.type,candidate.size].join(':');
+      if(this.previewTerrain?.key!==key)this.previewTerrain={key,ok:E.buildingTerrain(this.state,candidate).ok};
+      const valid=this.previewTerrain.ok&&this.isExplored(p.x,p.y)&&!E.occupiedBuildings(this.state).some(b=>E.buildingsOverlap(candidate,b));
       const cell=48,step=cell/Math.sqrt(this.buildSize),left=Math.floor(bounds.left/step)*step,top=Math.floor(bounds.top/step)*step,right=Math.ceil(bounds.right/step)*step,bottom=Math.ceil(bounds.bottom/step)*step;
       c.save();c.strokeStyle='rgba(229,237,214,.24)';c.lineWidth=.8/this._view.zoom;c.setLineDash([2/this._view.zoom,4/this._view.zoom]);
       for(let x=left;x<=right;x+=step){c.beginPath();c.moveTo(x,top);c.lineTo(x,bottom);c.stroke();}
@@ -1417,7 +1446,7 @@
         dragging = false; this.canvas.style.cursor = this.mode === 'build' ? 'crosshair' : 'grab';
         if (moved || !this.state) return;
         const p = this.screenToWorld(event.clientX, event.clientY), info = this.sample(p.x, p.y);
-        if (this.mode === 'build') { if (this.callbacks.onBuild) this.callbacks.onBuild({ ...p, type: this.buildType, valid: (!info.water || this.buildType === 'bridge') && this.isExplored(p.x, p.y) }); return; }
+        if (this.mode === 'build') { if (this.callbacks.onBuild) this.callbacks.onBuild(p); return; }
         if (this.mode === 'explore') { if (this.callbacks.onExplore) this.callbacks.onExplore(p); return; }
         let selected = null;
         const expedition=(this.state.expeditions||[]).find(e=>{const party=this.expeditionPoint(e);return Math.hypot(party.x-p.x,party.y-p.y)<18/this._view.zoom;});
