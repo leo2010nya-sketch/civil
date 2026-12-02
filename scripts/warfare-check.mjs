@@ -93,7 +93,12 @@ check('a village-developed city can make foreign contact through completed front
 check('industrial housing renewal preserves capacity while basic housing remains available',()=>{
  const s=E.create(2,'旧城');s.population=10000;s.settlements[0].population=10000;s.knowledge=300;s.currency.adopted=true;
  s.buildings.push({id:'factory-test',type:'factory',status:'complete',size:1,x:2200,y:2100});
- const before=E.stats(s).housing;E.initialize(s);assert.equal(s.era,'industrial');assert.equal(s.buildings.filter(b=>b.type==='hut').length,0);
+ const before=E.stats(s).housing;
+ const huts=s.buildings.filter(b=>b.type==='hut');
+ const upgradeable=new Set(huts.filter(b=>E.buildingTerrain(s,{...b,type:'brickhouse'}).ok).map(b=>b.id));
+ assert.ok(upgradeable.size>0&&upgradeable.size<huts.length);
+ E.initialize(s);assert.equal(s.era,'industrial');
+ for(const b of huts)assert.equal(b.type,upgradeable.has(b.id)?'brickhouse':'hut');
  assert.equal(E.stats(s).housing,before);assert.equal(E.available(s,E.buildings.find(d=>d.id==='hut')).ok,true);
  const r=E.initialize(clone(s));assert.equal(E.stats(r).housing,before);
 });
