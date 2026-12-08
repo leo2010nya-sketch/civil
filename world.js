@@ -6,6 +6,8 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const mix = (a, b, t) => a + (b - a) * t;
   const smooth = t => t * t * (3 - 2 * t);
+  const fade = (zoom, start, end) => smooth(clamp((zoom - start) / (end - start), 0, 1));
+  const objectOpacity = zoom => fade(zoom, .36, .48);
   const makeCanvas = (width, height) => { const c = document.createElement('canvas'); c.width = width; c.height = height; return c; };
   const clearingRadii = {farm:35,estate:68,quarry:30,factory:44,hospital:38,power:45,research:46,palisade:40,watchtower:17,wall:55,windmill:28,watermill:32,warehouse:32,townhouse:25,apartment:34,clinic:26,academy:32,machineworks:38,publicschool:37,railstation:45,steamplant:40,shrine:18,temple:37,plaza:32,theater:37,printing:29,museum:43,manor:44,castle:55,guildhall:34,inn:29,harbor:46,fair:40,aqueduct:52,sewer:33,tram:48,taxoffice:33,brickhouse:27,barracks:38,bank:39,mint:30,exchange:38,postoffice:27,claypit:27,ironmine:34,coalmine:34,toolworks:29,weaving:27,apothecary:28,storehouse:26};
 
@@ -48,8 +50,7 @@
     constructor(canvas, callbacks) {
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d', { alpha: false });
-      // Paint the world on a deliberately small raster, then enlarge it without
-      // interpolation. Map labels stay on the full-resolution display canvas.
+      // Paint the world on a small raster. Map labels use the display canvas.
       this.sceneCanvas = makeCanvas(1, 1);
       this.sceneCtx = this.sceneCanvas.getContext('2d', { alpha: false });
       this.pixelRatio = .5;
@@ -157,7 +158,7 @@
       const nations = this.nationCities().map(n => `${n.nationId}:${n.id}:${(n.assets||[]).map(b=>b.id+b.status).join(',')}:${n.x}:${n.y}:${n.population >= 1000}:${Math.min(8,Math.max(0,Math.floor(Math.log2(Math.max(1,n.population/1000)))))}`).join('|');
       const forest = Object.keys(s.forest?.removed || {}).filter(id => s.forest.removed[id]).join('|');
       const ground = `${this.seed}:${view}:${settlements}`;
-      const objects = `${ground}:${this.currentEra}:${buildings}:${explored}:${nations}:${forest}`;
+      const objects = `${ground}:${window.CivilBuildingAtlas?.ready}:${this.currentEra}:${buildings}:${explored}:${nations}:${forest}`;
       return { ground, surface: `${ground}:${this.currentEra}:${buildings}:${forest}`, objects, fog: `${this.seed}:${view}:${explored}` };
     }
 
@@ -241,7 +242,9 @@
       if (this.canvas.width !== w || this.canvas.height !== h) {
         this.canvas.width = w; this.canvas.height = h;
       }
-      const sw = Math.max(1, Math.ceil(this.width * this.pixelRatio)), sh = Math.max(1, Math.ceil(this.height * this.pixelRatio));
+      // One extra raster pixel on each side covers fractional presentation.
+      const sw = Math.max(1, Math.ceil(this.width * this.pixelRatio)) + 2;
+      const sh = Math.max(1, Math.ceil(this.height * this.pixelRatio)) + 2;
       if (this.sceneCanvas.width !== sw || this.sceneCanvas.height !== sh) {
         this.clearMapCache();
         this.sceneCanvas.width = sw; this.sceneCanvas.height = sh;
@@ -250,18 +253,40 @@
       this.dirty = true;
     }
 
-    screenToWorld(clientX, clientY) {
-      const r = this.canvas.getBoundingClientRect();
-      return { x: this._view.x + (clientX - r.left - this.width / 2) / this._view.zoom, y: this._view.y + (clientY - r.top - this.height / 2) / this._view.zoom };
+    mapOrigin() {
+      const { x, y, zoom } = this._view;
+      const ratio = this.pixelRatio;
+      return {
+        x: (this.width / 2 - x * zoom) * ratio,
+        y: (this.height / 2 - y * zoom) * ratio,
+      };
     }
 
-    worldToScreen(x, y) { return { x: (x - this._view.x) * this._view.zoom + this.width / 2, y: (y - this._view.y) * this._view.zoom + this.height / 2 }; }
+    screenToWorld(clientX, clientY) {
+      const r = this.canvas.getBoundingClientRect(), origin = this.mapOrigin(), z = this._view.zoom;
+      return {
+        x: ((clientX - r.left) * this.pixelRatio - origin.x) / (z * this.pixelRatio),
+        y: ((clientY - r.top) * this.pixelRatio - origin.y) / (z * this.pixelRatio),
+      };
+    }
+
+    worldToScene(x, y) {
+      const origin = this.mapOrigin(), scale = this._view.zoom * this.pixelRatio;
+      return { x: x * scale + origin.x, y: y * scale + origin.y };
+    }
+
+    worldToScreen(x, y) {
+      const p = this.worldToScene(x, y);
+      return { x: p.x / this.pixelRatio, y: p.y / this.pixelRatio };
+    }
 
     setZoom(zoom, anchor) {
       const next = clamp(zoom, .15, 3.5);
+      if (next === this.target.zoom) return;
       if (anchor && typeof anchor.x === 'number') {
-        this.target.x = anchor.x + (this.target.x - anchor.x) * this.target.zoom / next;
-        this.target.y = anchor.y + (this.target.y - anchor.y) * this.target.zoom / next;
+        const factor = this._view.zoom / next;
+        this.target.x = anchor.x + (this._view.x - anchor.x) * factor;
+        this.target.y = anchor.y + (this._view.y - anchor.y) * factor;
       }
       this.target.zoom = next; this.dirty = true;
     }
@@ -273,15 +298,26 @@
 
     render(time) {
       if (!this.state || !this.terrain) return;
-      const moving = Math.abs(this._view.x - this.target.x) + Math.abs(this._view.y - this.target.y) + Math.abs(this._view.zoom - this.target.zoom) * 500 > .15;
-      if (!this.dirty && !moving && time - this.lastPaint < 70) return;
+      const distance = Math.abs(this._view.x - this.target.x) + Math.abs(this._view.y - this.target.y) + Math.abs(this._view.zoom - this.target.zoom) * 500;
+      const moving = distance > .15;
+      if (!this.dirty && distance === 0 && time - this.lastPaint < 70) return;
       this.lastPaint = time;
-      for (const axis of ['x', 'y', 'zoom']) this._view[axis] = moving ? mix(this._view[axis], this.target[axis], .22) : this.target[axis];
+      const previousZoom = this._view.zoom, nextZoom = moving ? mix(previousZoom, this.target.zoom, .22) : this.target.zoom;
+      for (const axis of ['x', 'y']) {
+        // Interpolate screen-space translation to hold a wheel zoom's anchor.
+        this._view[axis] = moving ? mix(this._view[axis] * previousZoom, this.target[axis] * this.target.zoom, .22) / nextZoom : this.target[axis];
+      }
+      this._view.zoom = nextZoom;
       this.currentEra = this.visualEra();
       const c = this.sceneCtx, z = this._view.zoom;
-      c.setTransform(this.pixelRatio, 0, 0, this.pixelRatio, 0, 0);
-      c.fillStyle = '#0d2a3f'; c.fillRect(0, 0, this.width, this.height);
-      c.save(); c.translate(this.width / 2, this.height / 2); c.scale(z, z); c.translate(-this._view.x, -this._view.y);
+      const ratio = this.pixelRatio;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.fillStyle = '#0d2a3f'; c.fillRect(0, 0, this.sceneCanvas.width, this.sceneCanvas.height);
+      const origin = this.mapOrigin(), scale = z * this.pixelRatio;
+      // Rasterize at an integer origin, then restore the fractional offset
+      // when presenting the complete scene. The camera never snaps on screen.
+      const rasterX = Math.round(origin.x) + 1, rasterY = Math.round(origin.y) + 1;
+      c.save(); c.setTransform(scale, 0, 0, scale, rasterX, rasterY);
       c.imageSmoothingEnabled = true;
       const view = { left: this._view.x - this.width / z / 2 - 50, right: this._view.x + this.width / z / 2 + 50, top: this._view.y - this.height / z / 2 - 60, bottom: this._view.y + this.height / z / 2 + 60 };
       const cached = this.cacheEnabled && !moving, keys = cached ? this.mapKeys() : null;
@@ -311,7 +347,13 @@
         } else this.cacheStats.hits++;
         this.compositeMapLayer(c, this.mapCache.surface);
       } else this.drawSurface(c, view);
-      if (z >= .42) {
+      const detail = objectOpacity(z);
+      if (detail < 1) {
+        c.save(); c.globalAlpha = 1 - detail;
+        this.drawCitySymbols(c);
+        c.restore();
+      }
+      if (detail > 0) {
         if (cached) {
           if (this.mapCache.objects?.key !== keys.objects) this.buildObjectCache(c, view, keys.objects, time);
           else this.cacheStats.hits++;
@@ -320,8 +362,13 @@
             else for (const o of run.objects) this.drawMapObject(c, o, time);
           }
         } else for (const o of this.visibleObjects(view)) this.drawMapObject(c, o, time);
-        if (z > .8) this.drawPeople(c, time);
-      } else this.drawCitySymbols(c);
+      }
+      const people = fade(z, .76, .88);
+      if (people > 0) {
+        c.save(); c.globalAlpha = people;
+        this.drawPeople(c, time);
+        c.restore();
+      }
       if (this.layer !== 'natural') this.drawDataLayer(c);
       this.drawSelection(c);
       this.drawNationFlags(c);
@@ -330,14 +377,18 @@
       for(const h of this.state.hostiles||[]){c.save();c.translate(h.x,h.y);const scale=Math.max(1,.6/z);c.scale(scale,scale);c.strokeStyle='#bd9566';c.lineWidth=2;c.beginPath();c.moveTo(0,8);c.lineTo(0,-23);c.stroke();c.fillStyle='#a85443';c.beginPath();c.moveTo(1,-23);c.quadraticCurveTo(18,-27,16,-11);c.lineTo(1,-14);c.fill();c.fillStyle='#927455';c.fillRect(-12,2,10,7);c.fillRect(5,4,9,8);c.restore();}
       if (this.mode === 'build' && this.pointer) this.drawPreview(c);
       c.restore();
-      this.drawFog(c, cached ? keys.fog : null);
+      c.setTransform(ratio, 0, 0, ratio, rasterX - origin.x, rasterY - origin.y);
+      this.drawFog(c, cached ? keys.fog : null, rasterX, rasterY);
       const vignette = c.createRadialGradient(this.width / 2, this.height / 2, this.height * .22, this.width / 2, this.height / 2, Math.max(this.width, this.height) * .68);
       vignette.addColorStop(0, '#06101100'); vignette.addColorStop(1, '#06101255');
       c.fillStyle = vignette; c.fillRect(0, 0, this.width, this.height);
       const display = this.ctx;
-      display.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      display.imageSmoothingEnabled = false;
-      display.drawImage(this.sceneCanvas, 0, 0, this.sceneCanvas.width, this.sceneCanvas.height, 0, 0, this.width, this.height);
+      display.setTransform(this.canvas.width / this.width, 0, 0, this.canvas.height / this.height, 0, 0);
+      // Filter the low-resolution scene consistently, including the last frame
+      // of a zoom, so high-contrast edges do not jump between display pixels.
+      display.imageSmoothingEnabled = true;
+      display.drawImage(this.sceneCanvas, (origin.x - rasterX) / ratio, (origin.y - rasterY) / ratio,
+        this.sceneCanvas.width / ratio, this.sceneCanvas.height / ratio);
       this.drawSettlementLabels(display);
       this.drawExpeditions(display);
       const key = `${this.view.level}:${Math.round(z * 10)}:${Math.round(this._view.x / 100)}:${Math.round(this._view.y / 100)}`;
@@ -380,15 +431,17 @@
     dynamicObject(o) {
       if (o.objectType !== 'building') return false;
       const b = o.source;
-      return b.status !== 'complete' || ['fire', 'workshop', 'forge', 'windmill', 'watermill', 'machineworks', 'steamplant', 'tram', 'factory'].includes(b.type)
-        || (b.type === 'hut' && this.currentEra === 'village' && this._view.zoom > .8);
+      return b.status !== 'complete' || window.CivilAnimatedBuildings?.has(b.type);
     }
 
     drawMapObject(c, o, time) {
+      const opacity = objectOpacity(this._view.zoom);
+      if (opacity < 1) { c.save(); c.globalAlpha *= opacity; }
       if (o.objectType === 'tree') this.drawTree(c, o);
       else if (o.objectType === 'rock') this.drawRock(c, o);
       else if (o.objectType === 'reed') this.drawReed(c, o);
       else this.drawBuilding(c, o.source, time);
+      if (opacity < 1) c.restore();
     }
 
     buildObjectCache(c, view, key, time) {
@@ -484,12 +537,17 @@
           c.strokeStyle=color+'89';c.lineWidth=1.35/z;c.setLineDash([3/z,7/z]);c.lineDashOffset=-time*.008;path();c.stroke();c.setLineDash([]);c.lineDashOffset=0;
         }
         c.fillStyle='#bba67720';c.beginPath();c.ellipse(n.x,n.y,135,104,-.12,0,TAU);c.fill();
-        if(z<.42){
+        const detail = objectOpacity(z);
+        if (detail < 1) {
+          c.globalAlpha = 1 - detail;
           this.drawCitySymbol(c,n,color);
-        }else{
+        }
+        if (detail > 0) {
+          c.globalAlpha = detail;
           c.strokeStyle='#af9a6a49';c.lineWidth=4;c.lineCap='round';
           for(let i=0;i<4;i++){const a=i*TAU/4+.3;c.beginPath();c.moveTo(n.x,n.y);c.quadraticCurveTo(n.x+Math.cos(a+.1)*55,n.y+Math.sin(a+.1)*45,n.x+Math.cos(a)*105,n.y+Math.sin(a)*80);c.stroke();}
         }
+        c.globalAlpha = 1;
       }
       c.restore();
     }
@@ -572,13 +630,15 @@
     drawGroundDetail(c, view, water) {
       const z = this._view.zoom;
       c.save();
-      if (z > .6) {
-        const step = z > 1 ? 27 : 48;
+      const fine = fade(z, .9, 1.1);
+      for (const [step, opacity] of [[48, fade(z, .55, .68) * (1 - fine)], [27, fine]]) {
+        if (opacity === 0) continue;
+        c.globalAlpha = opacity;
         for (let y = Math.floor(view.top / step) * step; y < view.bottom; y += step) {
           for (let x = Math.floor(view.left / step) * step; x < view.right; x += step) {
             const s = this.sample(x, y), h = hash(x, y, this.seed);
             if (s.water) {
-              if (h < .5) water.push({ x, y });
+              if (h < .5) water.push({ x, y, opacity });
             } else if(s.region==='arid'){c.strokeStyle='#d9bc773d';c.lineWidth=1.2;c.beginPath();c.moveTo(x-10,y+4);c.quadraticCurveTo(x+5,y-5,x+22,y+3);c.stroke();if(h>.96){c.fillStyle='#777744';c.fillRect(x,y-6,2,9);}} else if(s.landform==='hill'){c.strokeStyle='#c3bd8133';c.lineWidth=1;c.beginPath();c.ellipse(x,y,20+h*12,7+h*5,-.2,Math.PI,Math.PI*2);c.stroke();} else if (!s.mountain) {
               if (h > .82) {
                 const patch = c.createRadialGradient(x + 7, y + 5, 1, x + 7, y + 5, 15);
@@ -593,7 +653,8 @@
           }
         }
       }
-      for (const home of this.state.settlements || []) if (z > .42) {
+      c.globalAlpha = objectOpacity(z);
+      for (const home of this.state.settlements || []) if (c.globalAlpha > 0) {
         const dirt = c.createRadialGradient(home.x, home.y, 12, home.x, home.y, 111);
         dirt.addColorStop(0, '#b6a07324'); dirt.addColorStop(.6, '#ae996820'); dirt.addColorStop(1, '#aa976700');
         c.fillStyle = dirt; c.fillRect(home.x - 115, home.y - 115, 230, 230);
@@ -603,15 +664,16 @@
 
     drawWater(c, points, time) {
       c.save(); c.strokeStyle = '#78c8e855'; c.lineWidth = .75 / this._view.zoom;
-      for (const {x, y} of points) {
+      for (const {x, y, opacity} of points) {
+        c.globalAlpha = opacity;
         const shift = Math.sin(time * .0005 + y) * 3;
         c.beginPath(); c.moveTo(x - 4 + shift, y); c.quadraticCurveTo(x + shift, y - 1.4, x + 5 + shift, y); c.stroke();
       }
       // Specular glint highlights on bright water pixels
       c.fillStyle = '#e8f8ff66';
-      for (const {x, y} of points) {
+      for (const {x, y, opacity} of points) {
         const glint = Math.sin(time * .0007 + x * .08 + y * .11);
-        if (glint > .82) { c.fillRect(x + 2, y - 1, 2, 1); }
+        if (glint > .82) { c.globalAlpha = opacity; c.fillRect(x + 2, y - 1, 2, 1); }
       }
       c.restore();
     }
@@ -741,13 +803,40 @@
       if (b.status === 'failed') {c.save();c.translate(b.x,b.y);c.scale(Math.sqrt(b.size||1),Math.sqrt(b.size||1));for(let i=0;i<12;i++){c.fillStyle=i%2?'#817961':'#555c4a';c.fillRect(-17+i%4*9,-9+Math.floor(i/4)*8,7,5);}c.restore();return;}
       const size = Number(b.size) || 1, scale = Math.sqrt(size);
       c.save(); c.translate(b.x, b.y); c.scale(scale, scale);
-      if(b.civicHall){this.drawRoofBlock(c,0,0,38,32,'#c4b694','#806a55');c.fillStyle='#cfb274';c.fillRect(-20,-40,3,27);c.fillStyle='#dfbf72';c.fillRect(-17,-40,17,9);c.fillStyle='#f4dfaa';c.font='bold 10px sans-serif';c.textAlign='center';c.fillText('市政',0,6);c.restore();return;}
+      const opacity = c.globalAlpha;
       const demolishing=b.status==='demolishing';
       const incomplete = !demolishing&&b.status !== 'complete' && Number(b.progress) < 100;
-      if(demolishing)c.globalAlpha=.42;
-      if (incomplete) c.globalAlpha = .65;
-      const era = this.currentEra || this.visualEra(),land={...this.sample(b.x,b.y),region:window.CivilEngine.settlementArchitecture(this.state,b)};
+      if(demolishing)c.globalAlpha=opacity*.42;
+      if (incomplete) c.globalAlpha = opacity * .65;
+      const era = this.currentEra || this.visualEra(),land=this.sample(b.x,b.y);
+      land.groundRegion=land.region;
+      land.region=window.CivilEngine.settlementArchitecture(this.state,b);
       if(land.landform==='hill'){c.fillStyle='#878371';for(let i=0;i<3;i++)c.fillRect(-19+i*2,8+i*3,38-i*4,2);}
+      const atlas = window.CivilBuildingAtlas;
+      const animated = window.CivilAnimatedBuildings;
+      if (!animated?.draw(c, b, time, !incomplete && !demolishing,
+        (x, y, t, offset) => this.drawSmoke(c, x, y, t, offset)) && !atlas?.draw(c,b,land,era)) {
+        this.drawBuildingArt(c,b,land,era,time,incomplete);
+      }
+      if(b.civicHall){c.restore();return;}
+      if(demolishing){c.globalAlpha=opacity;c.fillStyle='#ccaa76';for(let i=0;i<4;i++)c.fillRect(-18+i*12,15,7,3);c.fillStyle='#263429';c.fillRect(-18,21,36,3);c.fillStyle='#cfaa77';c.fillRect(-18,21,36*(b.demolition?.progress||0)/100,3);}
+      if (incomplete) {
+        c.globalAlpha = opacity * .88; c.strokeStyle = '#b5a67e'; c.lineWidth = 1;
+        for (let i = -1; i <= 1; i++) { c.beginPath(); c.moveTo(i * 12, -16); c.lineTo(i * 12 + 1, 16); c.stroke(); }
+        c.beginPath(); c.moveTo(-16, -11); c.lineTo(16, -10); c.moveTo(-16, 8); c.lineTo(16, 9); c.stroke();
+        c.fillStyle = '#171e17a0'; c.fillRect(-15, 21, 30, 2); c.fillStyle = '#ccb684'; c.fillRect(-15, 21, 30 * clamp(Number(b.progress || 0) / 100, 0, 1), 2);
+      }
+      c.restore();
+    }
+
+    drawBuildingArt(c,b,land,era,time,incomplete=false) {
+      c.save();
+      this.paintBuildingArt(c,b,land,era,time,incomplete);
+      c.restore();
+    }
+
+    paintBuildingArt(c,b,land,era,time,incomplete) {
+      if(b.civicHall){this.drawRoofBlock(c,0,0,38,32,'#c4b694','#806a55');c.fillStyle='#cfb274';c.fillRect(-20,-40,3,27);c.fillStyle='#dfbf72';c.fillRect(-17,-40,17,9);c.fillStyle='#f4dfaa';c.font='bold 10px sans-serif';c.textAlign='center';c.fillText('市政',0,6);return;}
       if(this.drawRegionalBuilding(c,b,land,era)){}
       else if(b.type==='bronzesmith'){this.drawLogistics(c,'toolworks');c.fillStyle='#85ad8b';c.fillRect(5,7,10,3);}
       else if (['coppermine','goldmine'].includes(b.type)){this.drawLogistics(c,'ironmine');c.fillStyle=b.type==='goldmine'?'#e2bd67':'#78b698';for(let i=0;i<5;i++)c.fillRect(8+i*3,-3+i%2*4,3,2);}
@@ -761,7 +850,7 @@
       else if(b.type==='adobe')this.drawRoofBlock(c,0,0,25,21,'#c4ac83','#a98d67');
       else if (b.type === 'hut' && era !== 'village') { if(era === 'industrial') this.drawBrickHouse(c); else this.drawRoofBlock(c,0,0,24,23,'#a59c7f','#906d51'); }
       else if (era !== 'village' && ['council','granary','workshop','school','forge','library','lumber'].includes(b.type)) this.drawEraCivic(c,b.type,time,era);
-      else if (b.type === 'farm') this.drawFarm(c, b);
+      else if (b.type === 'farm') this.drawFarm(c, {region:land.groundRegion || land.region});
       else if (b.type === 'estate') this.drawEstate(c);
       else if (b.type === 'quarry') this.drawQuarry(c);
       else if (b.type === 'market') this.drawMarket(c);
@@ -799,16 +888,13 @@
           c.fillStyle = '#605f4e'; c.fillRect(w / 2 - 1, -h / 2 - 8, 5, 14); c.fillStyle = '#d18b4b'; c.fillRect(w / 2, -h / 2 - 8, 3, 2); this.drawSmoke(c, w / 2 + 1, -h / 2 - 8, time, b.x);
         }
         if (b.type === 'council') { c.strokeStyle = '#74613e'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-w / 2 - 5, 6); c.lineTo(-w / 2 - 5, -21); c.stroke(); c.fillStyle = '#ac7250'; c.beginPath(); c.moveTo(-w / 2 - 5, -21); c.quadraticCurveTo(-w / 2 - 11, -20, -w / 2 - 7, -15); c.lineTo(-w / 2 - 5, -16); c.fill(); }
-        if (!incomplete && this._view.zoom > .8 && (b.type === 'hut' || b.type === 'workshop')) this.drawSmoke(c, w / 2 - 2, -h / 2 - 1, time, b.x);
+        const smoke = fade(this._view.zoom, .76, .88);
+        if (!incomplete && smoke > 0 && (b.type === 'hut' || b.type === 'workshop')) {
+          c.save(); c.globalAlpha *= smoke;
+          this.drawSmoke(c, w / 2 - 2, -h / 2 - 1, time, b.x);
+          c.restore();
+        }
       }
-      if(demolishing){c.globalAlpha=1;c.fillStyle='#ccaa76';for(let i=0;i<4;i++)c.fillRect(-18+i*12,15,7,3);c.fillStyle='#263429';c.fillRect(-18,21,36,3);c.fillStyle='#cfaa77';c.fillRect(-18,21,36*(b.demolition?.progress||0)/100,3);}
-      if (incomplete) {
-        c.globalAlpha = .88; c.strokeStyle = '#b5a67e'; c.lineWidth = 1;
-        for (let i = -1; i <= 1; i++) { c.beginPath(); c.moveTo(i * 12, -16); c.lineTo(i * 12 + 1, 16); c.stroke(); }
-        c.beginPath(); c.moveTo(-16, -11); c.lineTo(16, -10); c.moveTo(-16, 8); c.lineTo(16, 9); c.stroke();
-        c.fillStyle = '#171e17a0'; c.fillRect(-15, 21, 30, 2); c.fillStyle = '#ccb684'; c.fillRect(-15, 21, 30 * clamp(Number(b.progress || 0) / 100, 0, 1), 2);
-      }
-      c.restore();
     }
 
     drawLogistics(c,type){
@@ -1174,7 +1260,7 @@
     }
 
     drawFarm(c, b) {
-      const land=b?this.sample(b.x,b.y):null,dry=land?.region==='arid';
+      const dry=b?.region==='arid';
       c.save();c.imageSmoothingEnabled=false;
       // Soft contact shadow anchors the plot to the terrain.
       c.fillStyle='#16201655';c.beginPath();c.ellipse(5,24,33,13,0,0,TAU);c.fill();
@@ -1353,45 +1439,48 @@
       c.strokeStyle=valid?'#d1dcaf':'#d48e76';c.lineWidth=1.4/this._view.zoom;c.setLineDash([4/this._view.zoom,4/this._view.zoom]);c.strokeRect(bounds.left,bounds.top,bounds.right-bounds.left,bounds.bottom-bounds.top);c.restore();
     }
 
-    drawFog(c, key) {
+    drawFog(c, key, rasterX, rasterY) {
       const f = this.fogCanvas.getContext('2d'), w = this.fogCanvas.width, h = this.fogCanvas.height;
       if (!key || this.mapCache.fogKey !== key) {
         f.setTransform(1, 0, 0, 1, 0, 0); f.globalCompositeOperation = 'source-over'; f.clearRect(0, 0, w, h);
         f.fillStyle = '#0c1b1d'; f.fillRect(0, 0, w, h);
         f.globalCompositeOperation = 'destination-out';
         for (const p of this.state.explored || []) {
-          const s = this.worldToScreen(p.x, p.y), r = p.radius * this._view.zoom * this.pixelRatio;
-          const g = f.createRadialGradient(s.x * this.pixelRatio, s.y * this.pixelRatio, r * .62, s.x * this.pixelRatio, s.y * this.pixelRatio, r);
+          const scale = this._view.zoom * this.pixelRatio, r = p.radius * scale;
+          const x = p.x * scale + rasterX, y = p.y * scale + rasterY;
+          const g = f.createRadialGradient(x, y, r * .62, x, y, r);
           g.addColorStop(0, '#000'); g.addColorStop(.68, '#000000f7'); g.addColorStop(.88, '#0000009c'); g.addColorStop(1, '#00000000'); f.fillStyle = g;
-          f.fillRect(s.x * this.pixelRatio - r, s.y * this.pixelRatio - r, r * 2, r * 2);
+          f.fillRect(x - r, y - r, r * 2, r * 2);
         }
         f.globalCompositeOperation = 'source-over';
         this.mapCache.fogKey = key; this.cacheStats.fogBuilds++;
       } else this.cacheStats.hits++;
       c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.fogCanvas, 0, 0); c.restore();
       c.save(); c.fillStyle = '#738b7f88'; c.font = 'italic 12px Georgia, serif'; c.textAlign = 'center';
-      if (this._view.zoom < .52) { const s = this.worldToScreen(this._view.x, this._view.y + this.height / this._view.zoom * .25); c.fillText('尚未抵达的世界', s.x, s.y); }
+      c.globalAlpha = 1 - fade(this._view.zoom, .46, .56);
+      if (c.globalAlpha > 0) { const s = this.worldToScreen(this._view.x, this._view.y + this.height / this._view.zoom * .25); c.fillText('尚未抵达的世界', s.x, s.y); }
       c.restore();
     }
 
     drawSettlementLabels(c) {
       c.save(); c.textAlign = 'center';
+      const z = this._view.zoom, village = fade(z, .82, 1.08);
       for (const s of this.state.settlements || []) {
         const p = this.worldToScreen(s.x, s.y);
-        const off = this._view.zoom >= .95 ? 112 * this._view.zoom : 20;
+        const off = mix(20, 112 * z, village);
         c.fillStyle = '#101a16b0'; c.font = '500 13px "Noto Sans SC", sans-serif';
         const label = s.name || '河畔营地', width = c.measureText(label).width;
         c.fillStyle = '#14241b70'; c.beginPath(); c.ellipse(p.x, p.y + off - 4, width * .7 + 14, 18, 0, 0, TAU); c.fill();
         c.shadowColor = '#07110d'; c.shadowBlur = 5; c.fillStyle = '#e6dfc5'; c.fillText(label, p.x, p.y + off);
         c.shadowBlur = 0;
-        if (this._view.zoom < .95) { c.font = '10px sans-serif'; c.fillStyle = '#a8b19b'; c.fillText(`${Math.floor(s.population ?? this.state.population)} 人`, p.x, p.y + off + 16); }
+        if (village < 1) { c.globalAlpha = 1 - village; c.font = '10px sans-serif'; c.fillStyle = '#a8b19b'; c.fillText(`${Math.floor(s.population ?? this.state.population)} 人`, p.x, p.y + off + 16); c.globalAlpha = 1; }
       }
       c.restore();
       c.save();c.textAlign='center';c.font='11px sans-serif';c.fillStyle='#dcaa91';for(const h of this.state.hostiles||[]){const p=this.worldToScreen(h.x,h.y);c.fillText(h.name,p.x,p.y+29);}c.restore();
       c.save();c.textAlign='center';
       for(const n of this.nationCities()){
         if(!this.isExplored(n.x,n.y))continue;
-        const p=this.worldToScreen(n.x,n.y),off=this._view.zoom>=.95?125*this._view.zoom:this._view.zoom>=.42?112*this._view.zoom:25;
+        const p=this.worldToScreen(n.x,n.y),off=mix(25, mix(112, 125, village) * z, objectOpacity(z));
         c.font='500 12px "Noto Sans SC", sans-serif';c.shadowColor='#06130f';c.shadowBlur=5;c.fillStyle=this.nationColor(n);c.fillText(n.capital?n.name:`${n.name} · ${n.nationName}`,p.x,p.y+off);
         const war=(this.state.warfare?.wars||[]).some(w=>w.nationId===n.nationId);
         c.shadowBlur=0;c.fillStyle=war?'#d2a28a':'#b0b6a0';c.font='10px sans-serif';c.fillText(`${Math.round(n.population)} 人${war?' · 交战':n.tradeOpen&&!n.embargo?(n.tension>=65||n.relation<15?' · 受阻':' · 通商'):''}`,p.x,p.y+off+16);
@@ -1409,7 +1498,7 @@
         pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
         if (pointers.size > 1) {
           const points = [...pointers.values()], a = points[0], b = points[1];
-          pinch = { distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), zoom: this.target.zoom, anchor: this.screenToWorld((a.x + b.x) / 2, (a.y + b.y) / 2) };
+          pinch = { distance: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)), zoom: this._view.zoom, anchor: this.screenToWorld((a.x + b.x) / 2, (a.y + b.y) / 2) };
           moved = true; this.canvas.setPointerCapture(event.pointerId); return;
         }
         dragging = true; moved = false; down = { x: event.clientX, y: event.clientY, viewX: this.target.x, viewY: this.target.y };

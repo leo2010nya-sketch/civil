@@ -1,0 +1,40 @@
+import{connectPage}from './browser-check.mjs';import assert from 'node:assert/strict';
+const root='file:///Users/shiruixing/Desktop/csp/civil/';
+const p=await connectPage({port:9337,url:root,timeout:60000}),ev=p.evaluate.bind(p),wait=ms=>new Promise(r=>setTimeout(r,ms));
+const shot=async name=>{await wait(250);await p.screenshot(`artifacts/${name}.png`);};
+const panel=key=>ev(`CivilApp.closePanel();CivilApp.openPanel('${key}');true`);
+const overflow=()=>ev(`(()=>{const e=document.getElementById('detailPanel');return e.scrollWidth>e.clientWidth+2})()`);
+try{
+  await p.send('Network.enable');await p.send('Network.setCacheDisabled',{cacheDisabled:true});
+  await p.send('Page.navigate',{url:root+'index.html?charters='+Date.now()});await wait(1200);p.errors.length=0;await p.viewport(1440,960);
+  await ev(`CivilApp.startNew(48271,'诸城','city');CivilApp.state.events=[];CivilApp.state.resources.treasury=6000;CivilApp.tick(0);true`);
+  assert.equal(await ev(`!!document.querySelector('[data-panel="reform"]')`),false,'standalone 制度 entry removed');
+  await panel('policy');
+  assert.equal(await ev(`document.getElementById('detailPanel').classList.contains('charter-panel')`),true);
+  await ev(`document.querySelector('[data-charter-domain="trade"]').click();document.querySelector('[data-charter="tariff"]').click();true`);
+  await shot('charters-tariff');
+  await ev(`document.querySelector('[data-charter-enact="tariff"]').click();true`);
+  assert.ok(await ev(`!!CivilApp.state.charters.active.tariff`),'tariff enacted from 国策');
+  await ev(`document.querySelector('[data-charter-desk="tariff"]').click();true`);
+  assert.equal(await ev(`document.getElementById('detailPanel').dataset.officePanel`),'reform');
+  await ev(`(()=>{const i=document.getElementById('ins-tariff-rate');i.value='26';i.dispatchEvent(new Event('input'));i.dispatchEvent(new Event('change'));return true})()`);
+  assert.equal(await ev(`CivilApp.state.taxation.rates.customs`),.26,'制度 slider writes the customs tax');
+  await ev(`document.querySelector('[data-instrument="tariff"][data-value="grain"]').click();true`);
+  assert.equal(await ev(`CivilApp.state.charters.active.tariff.values.sector`),'grain');
+  await ev(`document.getElementById('detailPanel').scrollTop=0;true`);await shot('charters-institution-desk');
+  assert.equal(await overflow(),false);
+  await panel('budget');assert.equal(await ev(`document.getElementById('tax-customs')?.disabled??true`),true,'budget customs slider defers to the charter');
+  await ev(`CivilApp.state.charters.active.tariff.started-=50;CivilApp.tick(.1);true`);
+  await panel('hostile');assert.ok(await ev(`!!document.querySelector('.atlas-chart svg')&&document.querySelectorAll('.nation-card.dossier').length>0`));assert.equal(await overflow(),false);await shot('atlas-hostile');
+  await ev(`CivilApp.state.resources.food=500;CivilApp.state.resources.wood=500;const r=CivilEngine.explore(CivilApp.state,2500,1700);CivilApp.tick(.4);r.ok`);
+  await panel('exploration');assert.ok(await ev(`document.querySelectorAll('.logbook').length>0`));assert.equal(await overflow(),false);await shot('atlas-exploration');
+  await p.viewport(390,844);
+  for(const key of ['policy','reform','hostile','exploration']){await panel(key);assert.equal(await overflow(),false,key+' fits a phone');}
+  await panel('policy');await shot('charters-mobile');
+  await panel('hostile');await shot('atlas-hostile-mobile');
+  await p.viewport(1440,960);
+  await ev(`CivilApp.startNew(48271,'执政','governance');for(let i=0;i<12&&CivilApp.state.events.length;i++)document.getElementById('ackEvent')?.click();true`);
+  await panel('policy');assert.equal(await overflow(),false);await shot('charters-governance');
+  assert.deepEqual(p.errors,[]);
+  console.log('charter and atlas panel smoke passed');
+}finally{p.close?.();}

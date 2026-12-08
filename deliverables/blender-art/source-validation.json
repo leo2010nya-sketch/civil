@@ -1,0 +1,128 @@
+[
+  {
+    "file": "01-织金世脉/01-市政大厅.blend",
+    "objects": 1089,
+    "camera": "ORTHO",
+    "resolution": [
+      640,
+      440
+    ]
+  },
+  {
+    "file": "01-织金世脉/02-聚落与世界.blend",
+    "objects": 451,
+    "camera": "ORTHO",
+    "resolution": [
+      640,
+      440
+    ]
+  },
+  {
+    "file": "01-织金世脉/03-现代城市.blend",
+    "objects": 428,
+    "camera": "ORTHO",
+    "resolution": [
+      640,
+      440
+    ]
+  },
+  {
+    "file": "01-织金世脉/04-人物与建筑素材.blend",
+    "objects": 243,
+    "camera": "ORTHO",
+    "resolution": [
+      640,
+      400
+    ]
+  },
+  {
+    "file": "01-织金世脉/05-公共建筑与生产设施.blend",
+    "objects": 214,
+    "camera": "ORTHO",
+    "resolution": [
+      640,
+      440
+    ]
+  },
+  {
+    "file": "01-织金世脉/06-开拓模式村落.blend",
+    "objects": 430,
+    "camera": "ORTHO",
+    "resolution": [
+      640,
+      440
+    ]
+  },
+  {
+    "file": "01-织金世脉/07-继承模式城镇.blend",
+    "objects": 533,
+    "camera": "ORTHO",
+    "resolution": [
+      640,
+      440
+    ]
+  },
+  {
+    "file": "02-星盘群岛/01-市政大厅.blend",
+    "objects": 433,
+    "camera": "ORTHO",
+    "resolution": [
+      640,
+      440
+    ]
+  },
+  {
+    "file": "02-星盘群岛/02-聚落与世界.blend",
+    "objects": 420,
+    "camera": "ORTHO",
+    "resolution": [
+      640,
+      440
+    ]
+  },
+  {
+    "file": "02-星盘群岛/03-现代城市.blend",
+    "objects": 600,
+    "camera": "ORTHO",
+    "resolution": [
+      640,
+      440
+    ]
+  },
+  {
+    "file": "02-星盘群岛/04-人物与建筑素材.blend",
+    "objects": 180,
+    "camera": "ORTHO",
+    "resolution": [
+      640,
+      400
+    ]
+  },
+  {
+    "file": "02-星盘群岛/05-公共建筑与生产设施.blend",
+    "objects": 146,
+    "camera": "ORTHO",
+    "resolution": [
+      640,
+      440
+    ]
+  },
+  {
+    "file": "02-星盘群岛/06-开拓模式村落.blend",
+    "objects": 283,
+    "camera": "ORTHO",
+    "resolution": [
+      640,
+      440
+    ]
+  },
+  {
+    "file": "02-星盘群岛/07-继承模式城镇.blend",
+    "objects": 371,
+    "camera": "ORTHO",
+    "resolution": [
+      640,
+      440
+    ]
+  }
+]

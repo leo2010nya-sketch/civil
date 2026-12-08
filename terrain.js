@@ -16,14 +16,16 @@
     const value={joinX,joinY,length,side,north,slope,lakes:[{x:joinX+side*length,y:joinY+north*length*slope,rx:62+hash(8,8,seed+917)*58,ry:46+hash(9,9,seed+918)*45},{x:2048+Math.cos(angle)*distance,y:2048+Math.sin(angle)*distance,rx:48+hash(10,10,seed+919)*65,ry:35+hash(11,11,seed+920)*58}]};
     if(cache.size>5)cache.delete(cache.keys().next().value);cache.set(seed,value);return value;
   }
-  function legacySample(x,y,seed,waterOnly=false) {
+  function legacySample(x,y,seed,waterOnly=false, rough=false) {
     const geo=geography(seed),n=fbm(x/570,y/570,seed);
     const radial=Math.hypot((x-2048)/(1580+hash(seed,9,seed+810)*240),(y-2048)/(1560+hash(8,seed,seed+811)*290));
     const elevation=1-radial+(fbm(x/690,y/690,seed+820)-.48)*.82+(n-.5)*.2;
-    let river=Math.abs(x-riverX(y,seed));
+    const meander = rough ? (noise(0,y/85,seed+3001)-.5)*38+(noise(0,y/24,seed+3002)-.5)*12 : 0;
+    let river=Math.abs(x-riverX(y,seed)-meander);
     const branch=(x-geo.joinX)*geo.side;
     let width=12+noise(0,y/260,seed+10)*11;
     if(branch>=0&&branch<=geo.length){const by=geo.joinY+geo.north*branch*geo.slope+Math.sin(branch/geo.length*Math.PI*2)*42+Math.sin(branch/83)*11;const distance=Math.abs(y-by)/Math.sqrt(1+geo.slope*geo.slope);if(distance<river){river=distance;width=6.5+(1-branch/geo.length)*3;}}
+    if(rough)width+=(noise(x/32,y/32,seed+3003)-.5)*8+(noise(x/10,y/10,seed+3004)-.5)*4;
     let lake=10;for(const p of geo.lakes)lake=Math.min(lake,Math.hypot((x-p.x)/p.rx,(y-p.y)/p.ry)+(n-.5)*.22);
     const sea=elevation<.1,water=sea||lake<1||river<width,shore=!water&&(elevation<.16||lake<1.12||river<width+13);
     if (waterOnly) return {n,sea,lake:lake<1,river:river<width};
@@ -42,22 +44,29 @@
     worldCache.set(seed,out);if(worldCache.size>8)worldCache.delete(worldCache.keys().next().value);return out;
   }
   function sample(x,y,seed,version=2,waterOnly=false){
-    const p=legacySample(x,y,seed,waterOnly);
+    const rough=version>=3;
+    const p=legacySample(x,y,seed,waterOnly,rough);
     if(version<2&&waterOnly)return p.sea?'海域':p.lake?'湖泊':p.river?'河流':null;
     if(version<2)return {...p,region:'temperate',landform:p.mountain?'mountain':'plain',buildCost:1,foodFactor:1};
     const g=world(seed),dx=x-2048,dy=y-2048,u=dx*g.cos+dy*g.sin;
     const valley=(1-Math.hypot(dx,dy)/720)*.5;
-    if(waterOnly&&valley>=.035)return p.sea?null:p.lake?'湖泊':p.river?'河流':null;
+    if(waterOnly&&valley>=(rough?.27:.035))return p.sea?null:p.lake?'湖泊':p.river?'河流':null;
+    const v=-dx*g.sin+dy*g.cos;
+    const coast = rough ? (fbm(x/251,y/251,seed+3010)-.5)*.53+(fbm(x/70,y/70,seed+3011)-.5)*.23+(noise(x/20,y/20,seed+3012)-.5)*.08 : 0;
     let field=-10,continent=-1;
     for(let i=0;i<g.landmasses.length;i++){
       const c=g.landmasses[i];
-      const value=1-Math.hypot((x-c.x)/c.rx,(y-c.y)/c.ry)+(p.n-.5)*.36;
+      const value=1-Math.hypot((x-c.x)/c.rx,(y-c.y)/c.ry)+(p.n-.5)*.36+coast;
       if(value>field){field=value;continent=i;}
     }
     // An unbroken sea channel separates the second continent. The starting
     // river valley remains habitable; old saves retain their original geography.
-    if(u>760&&u<920)field=Math.min(field,-.08);
-    field=Math.max(field,valley);
+    if(rough){
+      const channel=835+(noise(0,v/285,seed+3016)-.5)*210+(noise(0,v/64,seed+3017)-.5)*46;
+      const width=72+(noise(0,v/133,seed+3018)-.5)*65;
+      field=Math.min(field,.035+(Math.abs(u-channel)-width)/460);
+    }else if(u>760&&u<920)field=Math.min(field,-.08);
+    field=Math.max(field,rough?valley+coast*.55:valley);
     if(waterOnly)return field<.035?'海域':p.sea?null:p.lake?'湖泊':p.river?'河流':null;
     const sea=field<.035,water=sea||(!p.water?false:p.biome!=='海域');
     const moisture=fbm(x/770,y/770,seed+2400),heat=clamp(1-Math.abs(y-2360)/2300+(noise(x/1300,y/1300,seed+2401)-.5)*.5,0,1);

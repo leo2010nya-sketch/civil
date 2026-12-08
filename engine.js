@@ -402,6 +402,7 @@
     urbanState(state,state);
     state.proposals ||= [];
     state.proposalSerial ||= 0;
+    root.CivilCharters?.initialize(state);
     state.eventSeen ||= {};
     state.forest ||= {removed:{},stocks:{},cut:0};
     state.automation ||= {enabled:false,tasks:{housing:true,food:true,wood:false,stone:false,roads:false},lastCheck:-3,projects:0};
@@ -862,7 +863,8 @@
     if (state.eventSeen[key] != null && state.elapsed - state.eventSeen[key] < (data?.resourceAlert?8:kind === 'failure' ? 2 : 18)) return null;
     state.eventSeen[key] = state.elapsed;
     const item = { id: `${state.id}-${++state.eventSerial}`, kind, title, body, time: state.year, data: data || {} };
-    item.priority=eventPriority(item);state.events.push(item);
+    item.priority=eventPriority(item);
+    if(state.startMode!=='governance'||!state.governance?.emergency?.active||data?.governanceEmergency)state.events.push(item);
     state.history.unshift(item);
     if (state.history.length > 180) state.history.length = 180;
     while(state.events.length>16){const i=state.events.findIndex(e=>eventPriority(e)!=='major');if(i<0)break;state.events.splice(i,1);}
@@ -874,7 +876,7 @@
     const safeName = String(name || '溪岸').trim().slice(0, 18) || '溪岸';
     const state = {
       version: VERSION,
-      geographyVersion:2,
+      geographyVersion:3,
       id: `world-${numberSeed}-${Date.now().toString(36)}`,
       name: safeName,
       seed: numberSeed,
@@ -1098,6 +1100,8 @@
       output.treasury -= (policy.tradeoffs.upkeep||0)*coverage;
       output.stability -= (policy.tradeoffs.opposition||0)*coverage;
     });
+    const charter=root.CivilCharters?.effects(state);
+    if(charter){output.foodBonus+=charter.food;output.woodBonus+=charter.wood;output.stoneBonus+=charter.stone;output.treasury+=charter.treasury;output.knowledge+=charter.knowledge;output.stability+=charter.stability;output.construction+=charter.construction;output.migration+=charter.migration;output.admin+=charter.admin;output.defense+=charter.defense;}
     if (state.institutions.allocation === 'market') output.treasury += 1.5;
     if (state.institutions.allocation === 'public') output.construction += 0.12;
     if (state.institutions.allocation === 'mixed') { output.treasury += 0.8; output.construction += 0.06; }
@@ -1141,14 +1145,15 @@
     const stoneProduction = (0.9 + effect.stone) * (1 + effect.stoneBonus) * utilization * toolFactor;
     const foreign=foreignSummary(state);
     const policyFoodUpkeep=policyDefinitions.reduce((sum,d)=>sum+(d.tradeoffs.foodUpkeep||0)*proposalCoverage(state,d.id),0)*clamp(state.population/36,0,1);
-    const domesticFoodRate=foodProduction-state.population*.3-policyFoodUpkeep;
+    const charterUpkeep=root.CivilCharters?.upkeep(state)||{};
+    const domesticFoodRate=foodProduction-state.population*.3-policyFoodUpkeep-(charterUpkeep.food||0);
     const domesticTreasuryRate=hasCurrency(state)?effect.treasury*utilization*currencyShare(state):0;
     const taxes=root.CivilSociety?.taxQuote(state)?.total||0,culture=root.CivilSociety?.cultureSummary(state),war=root.CivilWarfare?.summary(state);
     return {
       population: Math.max(0, Math.floor(state.population)),
       food: Math.max(0, state.resources.food), wood: Math.max(0, state.resources.wood), stone: Math.max(0, state.resources.stone), treasury: Math.max(0, state.resources.treasury),
       housing: Math.floor(effect.housing), stability: clamp(state.stability, 0, 100), knowledge: Math.max(0, state.knowledge), stage: state.stage,
-      foodRate:domesticFoodRate+foreign.foodRate-(war?.foodCost||0)-(culture?.foodUpkeep||0),woodRate:woodProduction+foreign.woodRate-(war?.woodCost||0),stoneRate:stoneProduction+foreign.stoneRate,treasuryRate:domesticTreasuryRate+foreign.treasuryRate+taxes-(war?.treasuryCost||0)-(culture?.treasuryUpkeep||0)-(root.CivilEconomy?.enabled(state)?(state.economy.last.spending??state.population*.002)+(state.economy.last.interest||0):0),
+      foodRate:domesticFoodRate+foreign.foodRate-(war?.foodCost||0)-(culture?.foodUpkeep||0),woodRate:woodProduction+foreign.woodRate-(war?.woodCost||0),stoneRate:stoneProduction+foreign.stoneRate,treasuryRate:domesticTreasuryRate+foreign.treasuryRate+taxes-(war?.treasuryCost||0)-(culture?.treasuryUpkeep||0)-(charterUpkeep.treasury||0)-(root.CivilEconomy?.enabled(state)?(state.economy.last.spending??state.population*.002)+(state.economy.last.interest||0):0),
       domesticFoodRate,domesticTreasuryRate,woodProduction,stoneProduction,foreign,
       foodProduction, foodPotential:Math.max(foodProduction,(15*labor+effect.food/Math.max(.01,workFactor)+state.population*.065)*(1+effect.foodBonus)*toolFactor*1.12), foodConsumption: state.population * 0.3, policyFoodUpkeep,constructionBonus: effect.construction,
       productivity: state.productivity + effect.productivity, admin: state.admin + effect.admin,
@@ -1568,7 +1573,7 @@
       const planningDt=due(state,'planning',dt);
       if(foreignDt)hostileTick(state,foreignDt);
       if(planningDt){if(state.startMode==='governance')root.CivilGovernance.tick(state,planningDt);else{urbanTick(state,state,planningDt);autoBuild(state);}}
-      reformTick(state,dt);
+      reformTick(state,dt);root.CivilCharters?.tick(state,dt);
       explorationTick(state,dt);
       demolitionTick(state,state,dt);root.CivilEconomy.distressTick(state,state,dt);root.CivilStatecraft.currencyTick(state,dt);root.CivilStatecraft.assimilationTick(state,dt);root.CivilStatecraft.decisions(state);
       const trustHousing=regionalHousing(state);
@@ -1613,6 +1618,7 @@
     if (isIndustrialized(state)) tags.push('工业化');
     if (isIndustrialized(state)&&proposalCoverage(state, 'education') > 0.4) tags.push('公共教育');
     if (count(state, 'research')) tags.push('知识与自动化');
+    for(const id of Object.keys(state.charters?.active||{}))tags.push(root.CivilCharters?.definitions.find(d=>d.id===id)?.name||id);
     return tags;
   }
 

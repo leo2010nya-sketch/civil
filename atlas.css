@@ -1,0 +1,260 @@
+/* 国策 / 制度 / 势力 / 探索: cartographic panels that share the map's ink, gold and forest palette. */
+:root{--atlas-ink:#0f1d16;--atlas-deep:#13241b;--atlas-gold:#c9ad6e;--atlas-gold-soft:#c9ad6e55;--atlas-rust:#c0694f;--atlas-seal:#a8402e;--atlas-paper:#ece3c8;--atlas-sage:#a9c286;
+  --atlas-corner-tl:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='46' fill='none' stroke='%23c9ad6e'%3E%3Cpath d='M3 43V3h40'/%3E%3Cpath d='M8 43V8h35' opacity='.45'/%3E%3Cpath d='M13 22c0-6 3-9 9-9' opacity='.8'/%3E%3Crect x='10' y='10' width='5' height='5' transform='rotate(45 12.5 12.5)' fill='%23c9ad6e' stroke='none'/%3E%3C/svg%3E");
+  --atlas-corner-tr:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='46' fill='none' stroke='%23c9ad6e'%3E%3Cg transform='rotate(90 23 23)'%3E%3Cpath d='M3 43V3h40'/%3E%3Cpath d='M8 43V8h35' opacity='.45'/%3E%3Cpath d='M13 22c0-6 3-9 9-9' opacity='.8'/%3E%3Crect x='10' y='10' width='5' height='5' transform='rotate(45 12.5 12.5)' fill='%23c9ad6e' stroke='none'/%3E%3C/g%3E%3C/svg%3E");
+  --atlas-corner-br:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='46' fill='none' stroke='%23c9ad6e'%3E%3Cg transform='rotate(180 23 23)'%3E%3Cpath d='M3 43V3h40'/%3E%3Cpath d='M8 43V8h35' opacity='.45'/%3E%3Cpath d='M13 22c0-6 3-9 9-9' opacity='.8'/%3E%3Crect x='10' y='10' width='5' height='5' transform='rotate(45 12.5 12.5)' fill='%23c9ad6e' stroke='none'/%3E%3C/g%3E%3C/svg%3E");
+  --atlas-corner-bl:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='46' fill='none' stroke='%23c9ad6e'%3E%3Cg transform='rotate(270 23 23)'%3E%3Cpath d='M3 43V3h40'/%3E%3Cpath d='M8 43V8h35' opacity='.45'/%3E%3Cpath d='M13 22c0-6 3-9 9-9' opacity='.8'/%3E%3Crect x='10' y='10' width='5' height='5' transform='rotate(45 12.5 12.5)' fill='%23c9ad6e' stroke='none'/%3E%3C/g%3E%3C/svg%3E");
+  --atlas-contour:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='160' fill='none' stroke='%23a9c286' stroke-opacity='.07'%3E%3Cpath d='M-10 40c40-22 70 14 110-6s70-30 150 2'/%3E%3Cpath d='M-10 62c40-20 74 16 112-4s76-26 148 6'/%3E%3Cpath d='M-10 104c50-26 80 10 120-10s70-18 140 10'/%3E%3Cpath d='M-10 128c46-18 84 14 124-6s72-20 136 8'/%3E%3Cellipse cx='176' cy='80' rx='26' ry='12'/%3E%3Cellipse cx='176' cy='80' rx='12' ry='5'/%3E%3C/svg%3E")}
+
+/* ---------- Frame (map mode) ---------- */
+body:not(.governance-mode) .detail-panel:is(.charter-panel,.atlas-panel){
+  --paper:#ece3c8;--muted:#aeb59c;--sage:var(--atlas-sage);--gold:var(--atlas-gold);--line:#c9ad6e2e;
+  border:1px solid #c9ad6e66;border-radius:4px;padding:26px 26px 30px;
+  background:var(--atlas-corner-tl) left 5px top 5px/46px no-repeat,var(--atlas-corner-tr) right 5px top 5px/46px no-repeat,var(--atlas-corner-br) right 5px bottom 5px/46px no-repeat,var(--atlas-corner-bl) left 5px bottom 5px/46px no-repeat,
+    var(--atlas-contour) 0 0/240px 160px,radial-gradient(120% 80% at 20% 0%,#1f3727f2,#122019f5 60%,#0d1913f8);
+  box-shadow:0 18px 60px #020a06a8,inset 0 0 0 6px #0f1d16,inset 0 0 0 7px #c9ad6e40,inset 0 1px 0 7px #0f1d16;
+  scrollbar-color:#c9ad6e50 transparent}
+body:not(.governance-mode) .detail-panel.atlas-panel{width:min(430px,calc(100vw - 32px))}
+body:not(.governance-mode) .detail-panel.charter-panel{width:min(860px,calc(100vw - 32px));max-height:calc(100dvh - var(--hud-bottom,104px) - 115px)}
+body:not(.governance-mode) .detail-panel:is(.charter-panel,.atlas-panel) .panel-header{align-items:flex-start;padding:4px 6px 16px;border-bottom:0;margin-bottom:14px;background:linear-gradient(90deg,transparent,#c9ad6e70 12%,#c9ad6e70 88%,transparent) bottom/100% 1px no-repeat,linear-gradient(90deg,transparent,#c9ad6e30 20%,#c9ad6e30 80%,transparent) bottom 4px left 0/100% 1px no-repeat}
+:is(.charter-panel,.atlas-panel) .panel-header .eyebrow{display:block;font-size:9px;letter-spacing:4px;color:var(--atlas-gold);opacity:.85;margin-bottom:2px}
+body:not(.governance-mode) .detail-panel:is(.charter-panel,.atlas-panel) .panel-header h2{font:400 34px/1.15 CivilRegularScript,'Kaiti SC',STKaiti,'Songti SC',serif;letter-spacing:6px;color:var(--atlas-paper);text-shadow:0 2px 0 #07110c;margin:2px 0 4px}
+body:not(.governance-mode) .detail-panel:is(.charter-panel,.atlas-panel) .panel-header h2:after{width:13px;height:13px}
+:is(.charter-panel,.atlas-panel) .panel-header p{max-width:560px;font-size:11px;line-height:1.8;color:var(--muted)}
+body:not(.governance-mode) .detail-panel:is(.charter-panel,.atlas-panel) .section-label{font-size:10px;letter-spacing:3px;color:var(--atlas-gold);margin:22px 0 11px}
+body:not(.governance-mode) .detail-panel:is(.charter-panel,.atlas-panel) .section-label:before{content:'';width:6px;height:6px;background:var(--atlas-gold);transform:rotate(45deg);flex:none}
+body:not(.governance-mode) .detail-panel:is(.charter-panel,.atlas-panel) .section-label:after{content:'';flex:1;height:1px;background:linear-gradient(90deg,#c9ad6e55,transparent)}
+.government-nav{flex-wrap:wrap}
+body:not(.governance-mode) .detail-panel .government-nav{gap:0;margin:0 0 18px;border:1px solid #c9ad6e3a;border-radius:3px;padding:3px;background:#0b1610aa;width:fit-content;max-width:100%}
+body:not(.governance-mode) .detail-panel .government-nav button{border-radius:2px;padding:7px 14px;font-size:11px;letter-spacing:2px;color:var(--muted);background:transparent}
+body:not(.governance-mode) .detail-panel .government-nav button.active{background:linear-gradient(180deg,#3a4a2c,#26341f);color:var(--atlas-paper);box-shadow:inset 0 0 0 1px #c9ad6e66,0 1px 0 #000}
+
+/* ---------- 国策 ---------- */
+.charter-domains{display:flex;gap:2px;flex-wrap:wrap;margin:0 0 16px;border-bottom:1px solid var(--line)}
+.charter-domains button{position:relative;padding:10px 15px 11px;font-size:12px;letter-spacing:2px;color:var(--muted);border-radius:0}
+.charter-domains button i{font-style:normal;font-size:9px;display:inline-grid;place-items:center;min-width:15px;height:15px;margin-left:6px;background:var(--atlas-seal);color:#f5e2c4;border-radius:2px;transform:rotate(-6deg) translateY(-1px)}
+.charter-domains button.active{color:var(--paper)}
+.charter-domains button.active:after{content:'';position:absolute;left:12px;right:12px;bottom:-1px;height:2px;background:var(--gold)}
+.charter-layout{display:grid;grid-template-columns:212px minmax(0,1fr);gap:20px;align-items:start}
+.charter-index{display:flex;flex-direction:column;gap:3px;position:sticky;top:0}
+.charter-domain-note{font-size:10px;color:var(--muted);letter-spacing:1px;margin:0 0 8px;padding:0 4px}
+.charter-entry{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:11px 12px 11px 16px;text-align:left;border:1px solid transparent;border-radius:2px;position:relative}
+.charter-entry span{font-size:13px;letter-spacing:1px}
+.charter-entry small{font-size:9px;letter-spacing:1px;color:var(--muted);white-space:nowrap}
+.charter-entry:before{content:'';position:absolute;left:5px;top:50%;width:5px;height:5px;margin-top:-2.5px;transform:rotate(45deg);background:#7d876e}
+.charter-entry.ready:before{background:var(--sage)}
+.charter-entry.enacted:before{background:var(--atlas-seal);box-shadow:0 0 0 2px #a8402e44}
+.charter-entry.enacted small{color:#e3a68c}
+.charter-entry.conflict:before{background:var(--atlas-rust)}
+.charter-entry.locked{opacity:.5}
+.charter-entry.active{border-color:#c9ad6e66;background:linear-gradient(90deg,#c9ad6e1c,transparent)}
+.charter-entry:hover:not(.active){background:#c9ad6e0e}
+.charter-edict{position:relative;padding:24px 26px 24px;border:1px solid #c9ad6e4a;background:linear-gradient(180deg,#ece3c80c,#ece3c803),repeating-linear-gradient(0deg,transparent 0 31px,#c9ad6e08 31px 32px);box-shadow:inset 0 0 0 4px #0e1a1388,inset 0 0 0 5px #c9ad6e1f}
+.charter-edict>header{display:grid;grid-template-columns:1fr auto;gap:4px 16px;align-items:start;padding-bottom:14px;margin-bottom:16px;border-bottom:1px double #c9ad6e55}
+.charter-era{display:block;font-size:10px;letter-spacing:2px;color:var(--gold)}
+.charter-edict h3{grid-column:1;font:400 30px/1.25 CivilRegularScript,'Kaiti SC',STKaiti,serif;letter-spacing:5px;margin:4px 0 0;color:var(--paper)}
+.charter-seal{grid-column:2;grid-row:1/3;writing-mode:vertical-rl;letter-spacing:4px;font:400 15px CivilRegularScript,'Kaiti SC',serif;padding:9px 6px;color:#f8e4cf;background:linear-gradient(150deg,#b4452f,#7e2a1c);border:2px solid #d9795f88;box-shadow:inset 0 0 0 2px #7e2a1c,0 2px 6px #0007;transform:rotate(3deg);border-radius:3px}
+.charter-edict.ready .charter-seal,.charter-edict.pending .charter-seal{background:none;color:var(--gold);border:1px solid #c9ad6e88;box-shadow:inset 0 0 0 3px #0e1a13,inset 0 0 0 4px #c9ad6e44}
+.charter-edict.locked .charter-seal,.charter-edict.conflict .charter-seal{background:none;color:var(--muted);border:1px dashed #aeb59c66;box-shadow:none}
+.charter-edict blockquote{margin:0 0 14px;padding:12px 16px 12px 34px;position:relative;font:13px/1.9 'Songti SC',STSong,serif;color:#d8cfb0;background:#0b151099;border-left:2px solid var(--gold)}
+.charter-edict blockquote:before{content:'“';position:absolute;left:10px;top:2px;font:34px/1 Georgia,serif;color:var(--gold);opacity:.7}
+.charter-thesis{font-size:12px;line-height:2;color:#c9cdb5;margin:0}
+.charter-instruments{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.charter-instruments li{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:baseline;font-size:12px}
+.charter-instruments li b{font-weight:500;color:var(--paper)}
+.charter-instruments li:after{content:'';grid-column:2;grid-row:1;border-bottom:1px dotted #c9ad6e44;transform:translateY(-4px)}
+.charter-instruments li span{grid-column:3;grid-row:1;color:var(--gold);font-variant-numeric:tabular-nums;font-size:11px}
+.charter-instruments li small{grid-column:1/-1;font-size:10px;color:var(--muted);line-height:1.7}
+.charter-effects{display:flex;flex-wrap:wrap;gap:6px}
+.charter-effects span{display:inline-flex;align-items:baseline;gap:7px;font-size:11px;padding:5px 10px;border:1px solid #a9c28633;background:#a9c28610;color:#c9d3b3;border-radius:2px}
+.charter-effects span b{font-weight:500;font-variant-numeric:tabular-nums;color:#cfe2a6}
+.charter-effects span.loss{border-color:#c0694f44;background:#c0694f12}
+.charter-effects span.loss b{color:#e7a78f}
+.charter-effects .charter-none{border-style:dashed;color:var(--muted)}
+.charter-ledger{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:18px 0 4px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.charter-ledger>div{padding:12px 12px 12px 0;display:grid;gap:6px;align-content:start}
+.charter-ledger>div+div{padding-left:14px;border-left:1px solid var(--line)}
+.charter-ledger small{font-size:9px;letter-spacing:2px;color:var(--muted)}
+.charter-ledger b{font:400 19px Georgia,'Songti SC',serif;color:var(--paper);font-variant-numeric:tabular-nums}
+.charter-upkeep{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:#d6cba7}
+.charter-upkeep>span{display:inline-flex;align-items:center;gap:5px}
+.charter-upkeep svg{width:14px;height:14px;color:var(--gold)}
+.charter-upkeep small{font-size:9px;color:var(--muted)}
+.charter-upkeep.none{color:var(--muted);font-size:11px}
+.charter-conflict{font-size:11px;color:#e0a48c;margin:14px 0 0}
+.charter-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.charter-actions .primary-button{padding:12px 20px}
+.charter-repeal{color:#e0a48c!important;margin-left:auto}
+.charter-legacy{display:flex;align-items:center;gap:10px;width:100%;margin-top:20px;padding:13px 16px;border:1px dashed #c9ad6e44;font-size:12px;color:var(--paper);text-align:left}
+.charter-legacy svg{width:17px;height:17px;color:var(--gold)}
+.charter-legacy span{margin-left:auto;font-size:10px;color:var(--muted)}
+.charter-tags{margin-bottom:6px}
+
+/* ---------- 制度 · 施政参数 ---------- */
+.charter-desk{margin:0 0 10px}
+.charter-dial{margin:12px 0;padding:18px 18px 16px;border:1px solid #c9ad6e40;background:linear-gradient(180deg,#c9ad6e0d,#c9ad6e03);box-shadow:inset 0 0 0 3px #0e1a1355;border-radius:3px}
+.charter-dial>header{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.charter-dial h3{font:400 22px/1.3 CivilRegularScript,'Kaiti SC',STKaiti,serif;letter-spacing:3px;margin:3px 0 0}
+.charter-dial>header .tag{white-space:nowrap}
+.charter-dial>.coverage{margin:12px 0 4px}
+.charter-dial>footer{display:grid;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.instrument{margin:16px 0 0}
+.instrument-head{display:flex;align-items:baseline;gap:9px;font-size:12px}
+.instrument-head b{margin-left:auto;font:400 18px Georgia,serif;color:var(--gold);font-variant-numeric:tabular-nums}
+.instrument-bind{font-style:normal;font-size:9px;letter-spacing:1px;padding:2px 6px;border:1px solid #c9ad6e55;color:var(--gold);border-radius:2px}
+.instrument>small{display:block;font-size:10px;line-height:1.7;color:var(--muted);margin-top:6px}
+.instrument input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:20px;margin:8px 0 2px;background:transparent;cursor:pointer;--fill:50%}
+.instrument input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:1px;border:1px solid #c9ad6e55;background:linear-gradient(90deg,#8e9b62,#c9ad6e) 0/var(--fill) 100% no-repeat,repeating-linear-gradient(90deg,#0b1510 0 9.5%,#c9ad6e33 9.5% 10%)}
+.instrument input[type=range]::-moz-range-track{height:6px;border:1px solid #c9ad6e55;background:repeating-linear-gradient(90deg,#0b1510 0 9.5%,#c9ad6e33 9.5% 10%)}
+.instrument input[type=range]::-moz-range-progress{height:6px;background:linear-gradient(90deg,#8e9b62,#c9ad6e)}
+.instrument input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-6px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f2dfa6,#a88a4b 60%,#5d4a26);border:1px solid #2a2312;box-shadow:0 2px 4px #000a}
+.instrument input[type=range]::-moz-range-thumb{width:15px;height:15px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f2dfa6,#a88a4b 60%,#5d4a26);border:1px solid #2a2312}
+.instrument input[type=range]:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.instrument-scale{display:flex;justify-content:space-between;font-size:9px;color:var(--muted);font-variant-numeric:tabular-nums}
+.instrument-current{color:#e3c97f}
+.instrument-options{display:flex;flex-wrap:wrap;gap:0;margin-top:9px;border:1px solid #c9ad6e44;width:fit-content;max-width:100%}
+.instrument-options button{padding:8px 14px;font-size:11px;color:var(--muted);border-radius:0}
+.instrument-options button+button{border-left:1px solid #c9ad6e33}
+.instrument-options button.active{background:linear-gradient(180deg,#4a4a2a,#2f3420);color:var(--paper);box-shadow:inset 0 -2px 0 var(--gold)}
+.charter-managed{display:block;width:100%;margin-top:8px;padding:7px 10px;font-size:10px;text-align:left;color:var(--gold);border:1px dashed #c9ad6e55;border-radius:2px}
+
+/* ---------- Atlas chart (势力 / 探索) ---------- */
+.atlas-chart{margin:4px 0 8px;padding:0;position:relative}
+.atlas-chart svg{display:block;width:100%;max-width:330px;height:auto;margin:0 auto;overflow:visible;font-family:'PingFang SC',sans-serif}
+.atlas-chart .chart-disc{stroke:#c9ad6e88;stroke-width:1.2}
+.chart-contours ellipse{fill:none;stroke:#a9c286;stroke-opacity:.08}
+.chart-area{fill:#a9c28620;stroke:#a9c28644;stroke-width:.6}
+.chart-grid{stroke:#c9ad6e30;stroke-width:.6;fill:none}
+.chart-ring{stroke-dasharray:2 3}
+.chart-scale{fill:#c9ad6e88;stroke:none;font-size:7px}
+.chart-ticks{stroke:#c9ad6e;stroke-width:.8;opacity:.7}
+.chart-rose path{fill:#c9ad6e;opacity:.55}.chart-rose path.minor{opacity:.3}
+.chart-cardinal{fill:var(--atlas-gold);font:12px CivilRegularScript,'Kaiti SC',serif;text-anchor:middle}
+.chart-route{stroke-width:1;stroke-dasharray:3 3;stroke:#aeb59c55}
+.chart-route.trade{stroke:#a9c286;stroke-dasharray:none;opacity:.7}
+.chart-route.tense{stroke:#e0a14f}
+.chart-route.embargo{stroke:#c0694f;stroke-dasharray:1 3}
+.chart-route.expedition{stroke:#e2c86a;opacity:.8;animation:atlas-march 1.2s linear infinite}
+.chart-mark{fill:var(--mark);stroke:#0d1913;stroke-width:1.2}
+.chart-mark .halo{fill:var(--mark);opacity:.16;stroke:none}
+.chart-mark.hostile path{stroke:var(--mark);stroke-width:2.2;fill:none}
+.chart-mark.expedition path{stroke:#2a2312}
+.chart-progress{fill:none;stroke:var(--mark);stroke-width:1.6;transform-box:fill-box;transform-origin:center;transform:rotate(-90deg)}
+.chart-label{fill:#e9e0c2;stroke:#0d1913;stroke-width:3;paint-order:stroke;font-size:8px;text-anchor:middle;letter-spacing:.5px}
+.chart-mark.home rect{fill:#e9d49a;stroke:#3a2e14}
+.atlas-chart figcaption{display:flex;justify-content:space-between;font-size:9px;letter-spacing:2px;color:var(--muted);margin-top:6px;padding:0 6px}
+.atlas-legend{display:flex;justify-content:center;flex-wrap:wrap;gap:6px 14px;font-size:10px;color:var(--muted);margin:2px 0 6px}
+.atlas-legend span{display:inline-flex;align-items:center;gap:6px}
+.atlas-legend span:before{content:'';width:16px;height:0;border-top:1px dashed #aeb59c}
+.atlas-legend .trade:before{border-top:1px solid #a9c286}
+.atlas-legend .tense:before{border-color:#e0a14f}
+.atlas-legend .embargo:before{border-top:1px dotted #c0694f}
+.atlas-legend .hostile:before{width:8px;height:8px;border:0;background:linear-gradient(45deg,transparent 42%,#c8775f 42% 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,#c8775f 42% 58%,transparent 58%)}
+body:not(.governance-mode) .detail-panel .atlas-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin:12px 0;border:1px solid var(--line)}
+body:not(.governance-mode) .detail-panel .atlas-summary .metric{border:0;border-radius:0;background:none;box-shadow:none;padding:12px 14px}
+body:not(.governance-mode) .detail-panel .atlas-summary .metric:nth-child(even){border-left:1px solid var(--line)}
+body:not(.governance-mode) .detail-panel .atlas-summary .metric:nth-child(n+3){border-top:1px solid var(--line)}
+@keyframes atlas-march{to{stroke-dashoffset:-12}}
+
+/* ---------- Dossiers ---------- */
+.dossier{position:relative}
+body:not(.governance-mode) .detail-panel .nation-card.dossier,body:not(.governance-mode) .detail-panel .hostile-card.dossier{margin:14px 0;padding:16px 16px 14px 20px;border:1px solid #c9ad6e33;border-radius:3px;background:linear-gradient(180deg,#ece3c80a,#ece3c803);box-shadow:inset 3px 0 0 var(--nation-color,#c8775f)}
+body:not(.governance-mode) .detail-panel .nation-card.dossier.selected{border-color:#c9ad6e88;box-shadow:inset 3px 0 0 var(--nation-color),0 0 0 1px #c9ad6e33}
+.dossier-head{display:flex;gap:12px;align-items:flex-start}
+.dossier-head>div{flex:1;min-width:0}
+.dossier-flag{flex:none;width:14px;height:34px;margin-top:2px;background:linear-gradient(180deg,var(--nation-color,#c8775f),color-mix(in srgb,var(--nation-color,#c8775f),#000 35%));clip-path:polygon(0 0,100% 0,100% 100%,50% 78%,0 100%);box-shadow:inset 0 0 0 1px #0004}
+.dossier .nation-name,.dossier .hostile-name{display:flex;align-items:center;gap:8px;width:auto;font:400 22px/1.2 CivilRegularScript,'Kaiti SC',STKaiti,serif;letter-spacing:3px;color:var(--atlas-paper)}
+.dossier .nation-name svg,.dossier .hostile-name svg{width:14px;height:14px;color:var(--muted)}
+.dossier .nation-name i{display:none}
+.dossier-bearing{display:block;font-size:10px;letter-spacing:1px;color:var(--muted);margin-top:4px}
+.trade-state{flex:none;font-size:10px;letter-spacing:1px;padding:3px 8px;border:1px solid #aeb59c55;color:var(--muted);border-radius:2px}
+.trade-state.open{border-color:#a9c28677;color:#cfe2a6}
+.trade-state.blocked{border-color:#e0a14f77;color:#f0c27e}
+.trade-state.embargo{border-color:#c0694f88;color:#ec9f86;background:#c0694f14}
+.dossier .nation-status{display:flex;flex-wrap:wrap;gap:5px;margin:12px 0 0}
+.ribbon{font-size:9px;letter-spacing:1px;padding:3px 8px;background:#c9ad6e14;color:#dcc893;border-radius:1px}
+.ribbon.pact{background:#a9c28614;color:#cfe2a6}
+.ribbon.war{background:#c0694f1c;color:#ec9f86}
+.dossier-gauges{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px 0 4px}
+.gauge-head{display:flex;justify-content:space-between;align-items:baseline}
+.gauge-head small{font-size:9px;letter-spacing:2px;color:var(--muted)}
+.gauge-head b{font:400 17px Georgia,serif;color:var(--paper);font-variant-numeric:tabular-nums}
+.gauge-track{position:relative;height:5px;margin-top:6px;background:#0a140f;border:1px solid #c9ad6e33}
+.gauge-track i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#7f9658,#c9d58f)}
+.gauge.tension .gauge-track i{background:linear-gradient(90deg,#c99b50,#c0694f)}
+.gauge-track span{position:absolute;top:-2px;bottom:-2px;width:1px;background:#c9ad6e44}
+.dossier-figures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:14px 0 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.dossier-figures>div{padding:9px 6px 9px 0;min-width:0}
+.dossier-figures>div+div{padding-left:9px;border-left:1px solid var(--line)}
+.dossier-figures dt{font-size:9px;letter-spacing:1px;color:var(--muted)}
+.dossier-figures dd{margin:4px 0 0;font:400 14px Georgia,serif;color:var(--paper);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dossier-ledger{margin:14px 0 0;padding:12px 12px 12px;background:repeating-linear-gradient(0deg,#0b1510aa 0 21px,#c9ad6e14 21px 22px);border:1px solid #c9ad6e2a}
+.dossier-ledger>header{display:flex;justify-content:space-between;font-size:10px;letter-spacing:2px;color:var(--gold);margin-bottom:8px}
+.dossier-ledger>header small{color:var(--muted);letter-spacing:1px}
+.ledger-columns{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.ledger-columns strong{display:block;font-weight:500;font-size:11px;color:var(--paper);margin-bottom:4px}
+.ledger-columns span{display:flex;align-items:center;gap:6px;font-size:11px;color:#c6ccaf;line-height:22px}
+.ledger-columns span b{margin-left:auto;font-weight:400;font-variant-numeric:tabular-nums}
+.ledger-columns svg{width:13px;height:13px;color:var(--sage)}
+.ledger-empty{color:var(--muted)!important}
+.dossier-ledger .trade-actual{font-size:10px;line-height:1.8;color:var(--muted);margin:8px 0 10px}
+.dossier-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.nation-action-group{display:flex;flex-direction:column;gap:5px;min-width:0}
+.nation-action-group h4{margin:0 0 3px;font-size:9px;font-weight:400;letter-spacing:3px;color:var(--gold);padding-bottom:5px;border-bottom:1px solid var(--line)}
+body:not(.governance-mode) .detail-panel .nation-action-group>button{display:block;width:100%;padding:8px 8px;font-size:11px;line-height:1.5;text-align:left;background:#0b1510aa;border:1px solid #c9ad6e2a;border-radius:2px}
+body:not(.governance-mode) .detail-panel .nation-action-group>button:hover:not(:disabled){border-color:#c9ad6e77;background:#c9ad6e12}
+.nation-action-group .costs{margin-top:5px;gap:7px}
+.nation-action-group .war-action{color:#ec9f86;border-color:#c0694f55!important}
+.dossier .hostile-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+body:not(.governance-mode) .detail-panel .dossier .hostile-actions>button{border-radius:2px;background:#0b1510aa;border:1px solid #c0694f44;padding:9px 11px}
+.chronicle ol{list-style:none;margin:0;padding:0 0 0 14px;border-left:1px solid #c9ad6e44}
+.chronicle li{position:relative;padding:0 0 12px 12px;font-size:11px;line-height:1.8;color:#c6ccaf}
+.chronicle li:before{content:'';position:absolute;left:-18px;top:6px;width:7px;height:7px;background:#13241b;border:1px solid var(--gold);transform:rotate(45deg)}
+.chronicle time{display:block;font-size:9px;letter-spacing:1px;color:var(--gold)}
+body:not(.governance-mode) .detail-panel.atlas-panel .military-shortcut{border:1px solid #c0694f44;border-radius:3px;background:linear-gradient(90deg,#c0694f14,transparent)}
+
+/* ---------- Logbook (探索) ---------- */
+.expedition-brief{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.expedition-brief small{display:block;font-size:9px;letter-spacing:2px;color:var(--muted);margin-bottom:6px}
+body:not(.governance-mode) .detail-panel .expedition-card.logbook{margin:10px 0;padding:14px 14px 10px;border:1px solid #c9ad6e33;border-radius:3px;background:#0b1510aa}
+.logbook>header{display:flex;gap:12px;align-items:flex-start}
+.log-index{font:400 26px/1 Georgia,serif;color:var(--gold);opacity:.8}
+.logbook .proposal-open strong{display:flex;align-items:center;gap:7px;font:400 18px CivilRegularScript,'Kaiti SC',serif;letter-spacing:2px}
+.logbook .proposal-open strong svg{width:13px;height:13px;color:var(--muted)}
+.logbook .proposal-open span{margin:4px 0 0;font-size:10px}
+.log-progress{display:flex;align-items:center;gap:10px;margin:10px 0 4px}
+.log-progress .coverage{flex:1;margin:0}
+.log-progress b{font:400 13px Georgia,serif;color:var(--gold);min-width:36px;text-align:right}
+.logbook>footer{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:var(--muted)}
+
+@media(max-width:700px){
+  body:not(.governance-mode) .detail-panel.charter-panel{width:calc(100vw - 20px);right:10px;padding:20px 16px 24px}
+  .charter-layout{grid-template-columns:1fr;gap:12px}
+  .charter-index{position:static;flex-direction:row;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}
+  .charter-domain-note{display:none}
+  .charter-entry{flex:0 0 auto;width:auto;flex-direction:column;align-items:flex-start;gap:3px;padding:9px 12px 9px 16px}
+  .charter-edict{padding:18px 16px}
+  .charter-edict h3{font-size:25px}
+  .charter-ledger{grid-template-columns:1fr}
+  .charter-ledger>div+div{padding-left:0;border-left:0;border-top:1px solid var(--line)}
+  .charter-domains{flex-wrap:nowrap;overflow-x:auto}
+  .charter-domains button{flex:none;padding:9px 11px}
+}
+@media(max-width:480px){
+  .dossier-actions{grid-template-columns:1fr}
+  .dossier-figures{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dossier-figures>div:nth-child(3){border-left:0;padding-left:0}
+  .dossier-figures>div:nth-child(n+3){border-top:1px solid var(--line)}
+  .expedition-brief{flex-direction:column;align-items:stretch}
+}
+@media(prefers-reduced-motion:reduce){.chart-route.expedition{animation:none}}
+
+/* ---------- Executive office (governance mode) keeps its woven palette ---------- */
+body.governance-mode #detailPanel:not(:where(.office-atlas)) .charter-edict{background:#3d574b;border:1px solid #a09b6f55;box-shadow:3px 3px 0 #263c32}
+body.governance-mode #detailPanel:not(:where(.office-atlas)) .charter-edict blockquote{background:#2f483e;color:#d8d3b1}
+body.governance-mode #detailPanel:not(:where(.office-atlas)) .charter-entry{border-radius:0}
+body.governance-mode #detailPanel:not(:where(.office-atlas)) .charter-entry.active{background:#657057;border-color:#c1b07d}
+body.governance-mode #detailPanel:not(:where(.office-atlas)) :is(.charter-dial,.nation-card.dossier,.hostile-card.dossier,.expedition-card.logbook){background:#41594c;border:1px solid #a09b6f55;box-shadow:3px 3px 0 #263c32;border-radius:0;padding:19px 22px}
+body.governance-mode #detailPanel .nation-action-group>button{background:#435d4d;border:1px solid #82957377;border-radius:0;text-align:left;padding:9px 10px;font-size:11px}
+body.governance-mode #detailPanel .instrument input[type=range]{height:20px;margin:8px 0 2px;background:transparent!important;border:0;box-shadow:none}
+body.governance-mode #detailPanel .atlas-chart svg{max-width:420px}

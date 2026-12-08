@@ -1,0 +1,12 @@
+{
+  "blender": "5.2.3 LTS",
+  "designs": [
+    "01-织金世脉",
+    "02-星盘群岛"
+  ],
+  "rendersPerDesign": 7,
+  "baseResolution": "640x440 / 640x400",
+  "camera": "fixed orthographic 2.5D game view",
+  "filter": "nearest pixel display, no render antialiasing",
+  "productionGameModified": false
+}

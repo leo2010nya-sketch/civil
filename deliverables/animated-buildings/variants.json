@@ -1,0 +1,194 @@
+{
+  "frameSize": [
+    192,
+    192
+  ],
+  "anchor": [
+    96,
+    112
+  ],
+  "columns": 4,
+  "frameCount": 16,
+  "buildings": {
+    "fire": {
+      "name": "篝火",
+      "sampleWindowMs": 18200,
+      "variants": {
+        "village-temperate": "village-temperate",
+        "village-arid": "village-temperate",
+        "village-tropical": "village-temperate",
+        "village-cold": "village-temperate",
+        "medieval-temperate": "village-temperate",
+        "medieval-arid": "village-temperate",
+        "medieval-tropical": "village-temperate",
+        "medieval-cold": "village-temperate",
+        "industrial-temperate": "village-temperate",
+        "industrial-arid": "village-temperate",
+        "industrial-tropical": "village-temperate",
+        "industrial-cold": "village-temperate"
+      }
+    },
+    "hut": {
+      "name": "茅草屋",
+      "sampleWindowMs": 18181.81818181818,
+      "variants": {
+        "village-temperate": "village-temperate",
+        "village-arid": "village-arid",
+        "village-tropical": "village-tropical",
+        "village-cold": "village-cold",
+        "medieval-temperate": "medieval-temperate",
+        "medieval-arid": "village-arid",
+        "medieval-tropical": "village-tropical",
+        "medieval-cold": "village-cold",
+        "industrial-temperate": "industrial-temperate",
+        "industrial-arid": "industrial-arid",
+        "industrial-tropical": "industrial-tropical",
+        "industrial-cold": "industrial-cold"
+      }
+    },
+    "workshop": {
+      "name": "手工作坊",
+      "sampleWindowMs": 18181.81818181818,
+      "variants": {
+        "village-temperate": "village-temperate",
+        "village-arid": "village-temperate",
+        "village-tropical": "village-temperate",
+        "village-cold": "village-temperate",
+        "medieval-temperate": "medieval-temperate",
+        "medieval-arid": "medieval-temperate",
+        "medieval-tropical": "medieval-temperate",
+        "medieval-cold": "medieval-temperate",
+        "industrial-temperate": "industrial-temperate",
+        "industrial-arid": "industrial-temperate",
+        "industrial-tropical": "industrial-temperate",
+        "industrial-cold": "industrial-temperate"
+      }
+    },
+    "forge": {
+      "name": "金属工坊",
+      "sampleWindowMs": 18181.81818181818,
+      "variants": {
+        "village-temperate": "village-temperate",
+        "village-arid": "village-temperate",
+        "village-tropical": "village-temperate",
+        "village-cold": "village-temperate",
+        "medieval-temperate": "medieval-temperate",
+        "medieval-arid": "medieval-temperate",
+        "medieval-tropical": "medieval-temperate",
+        "medieval-cold": "medieval-temperate",
+        "industrial-temperate": "industrial-temperate",
+        "industrial-arid": "industrial-temperate",
+        "industrial-tropical": "industrial-temperate",
+        "industrial-cold": "industrial-temperate"
+      }
+    },
+    "windmill": {
+      "name": "风车",
+      "sampleWindowMs": 4487.989505128276,
+      "variants": {
+        "village-temperate": "village-temperate",
+        "village-arid": "village-temperate",
+        "village-tropical": "village-temperate",
+        "village-cold": "village-temperate",
+        "medieval-temperate": "village-temperate",
+        "medieval-arid": "village-temperate",
+        "medieval-tropical": "village-temperate",
+        "medieval-cold": "village-temperate",
+        "industrial-temperate": "village-temperate",
+        "industrial-arid": "village-temperate",
+        "industrial-tropical": "village-temperate",
+        "industrial-cold": "village-temperate"
+      }
+    },
+    "watermill": {
+      "name": "水磨坊",
+      "sampleWindowMs": 1047.1975511965977,
+      "variants": {
+        "village-temperate": "village-temperate",
+        "village-arid": "village-temperate",
+        "village-tropical": "village-temperate",
+        "village-cold": "village-temperate",
+        "medieval-temperate": "village-temperate",
+        "medieval-arid": "village-temperate",
+        "medieval-tropical": "village-temperate",
+        "medieval-cold": "village-temperate",
+        "industrial-temperate": "village-temperate",
+        "industrial-arid": "village-temperate",
+        "industrial-tropical": "village-temperate",
+        "industrial-cold": "village-temperate"
+      }
+    },
+    "machineworks": {
+      "name": "机械作坊",
+      "sampleWindowMs": 18200,
+      "variants": {
+        "village-temperate": "village-temperate",
+        "village-arid": "village-temperate",
+        "village-tropical": "village-temperate",
+        "village-cold": "village-temperate",
+        "medieval-temperate": "village-temperate",
+        "medieval-arid": "village-temperate",
+        "medieval-tropical": "village-temperate",
+        "medieval-cold": "village-temperate",
+        "industrial-temperate": "village-temperate",
+        "industrial-arid": "village-temperate",
+        "industrial-tropical": "village-temperate",
+        "industrial-cold": "village-temperate"
+      }
+    },
+    "steamplant": {
+      "name": "蒸汽动力站",
+      "sampleWindowMs": 18200,
+      "variants": {
+        "village-temperate": "village-temperate",
+        "village-arid": "village-temperate",
+        "village-tropical": "village-temperate",
+        "village-cold": "village-temperate",
+        "medieval-temperate": "village-temperate",
+        "medieval-arid": "village-temperate",
+        "medieval-tropical": "village-temperate",
+        "medieval-cold": "village-temperate",
+        "industrial-temperate": "village-temperate",
+        "industrial-arid": "village-temperate",
+        "industrial-tropical": "village-temperate",
+        "industrial-cold": "village-temperate"
+      }
+    },
+    "tram": {
+      "name": "公共电车站",
+      "sampleWindowMs": 31415.92653589793,
+      "variants": {
+        "village-temperate": "village-temperate",
+        "village-arid": "village-temperate",
+        "village-tropical": "village-temperate",
+        "village-cold": "village-temperate",
+        "medieval-temperate": "village-temperate",
+        "medieval-arid": "village-temperate",
+        "medieval-tropical": "village-temperate",
+        "medieval-cold": "village-temperate",
+        "industrial-temperate": "industrial-temperate",
+        "industrial-arid": "industrial-temperate",
+        "industrial-tropical": "industrial-temperate",
+        "industrial-cold": "industrial-temperate"
+      }
+    },
+    "factory": {
+      "name": "工业工场",
+      "sampleWindowMs": 18181.81818181818,
+      "variants": {
+        "village-temperate": "village-temperate",
+        "village-arid": "village-temperate",
+        "village-tropical": "village-temperate",
+        "village-cold": "village-temperate",
+        "medieval-temperate": "village-temperate",
+        "medieval-arid": "village-temperate",
+        "medieval-tropical": "village-temperate",
+        "medieval-cold": "village-temperate",
+        "industrial-temperate": "village-temperate",
+        "industrial-arid": "village-temperate",
+        "industrial-tropical": "village-temperate",
+        "industrial-cold": "village-temperate"
+      }
+    }
+  }
+}

@@ -54,14 +54,17 @@
   function tick(s,dt){
     const e=initialize(s);if(!enabled(s))return;root.CivilStatecraft.economicPolicyTick(s,dt);const q=quote(s),p=e.policy;
     // National accounts are aggregate flows, not additional money in treasury.
-    const activityTarget=clamp(1+q.gap-q.supplyShock-Math.max(0,(s.warfare?.soldiers||0)/Math.max(1,s.population)-.12)*.8-(e.crisis?.type==='credit'?.12:0),.4,1.1);
+    const emergency=s.governance?.emergency?.active;
+    const marketShock=emergency?.type==='market'?(emergency.stage===0?.16:.07):0;
+    const activityTarget=clamp(1+q.gap-q.supplyShock-marketShock-Math.max(0,(s.warfare?.soldiers||0)/Math.max(1,s.population)-.12)*.8-(e.crisis?.type==='credit'?.12:0),.4,1.1);
     e.activity=approach(e.activity,activityTarget,dt,3);
     e.unemployment=approach(e.unemployment,clamp(.05+(1-e.activity)*.45,.025,.35),dt,2);
     s.monetaryPressure=Math.max(0,(s.monetaryPressure||0)*Math.exp(-dt/8));
-    const inflationTarget=clamp(.02+(s.monetaryPressure||0)*.06+q.gap*.22+q.supplyShock*.5+(e.creditRatio>.85?.04:0),-.08,.25);
+    const inflationPressure=emergency?.type==='inflation'?(emergency.order||emergency.stage>0?.16:.6):0;
+    const inflationTarget=clamp(.02+(s.monetaryPressure||0)*.06+q.gap*.22+q.supplyShock*.5+(e.creditRatio>.85?.04:0)+inflationPressure,-.08,.25+inflationPressure);
     e.inflation=approach(e.inflation,inflationTarget,dt,3);e.priceIndex=clamp(e.priceIndex*Math.exp(e.inflation*dt),.1,20);
     e.creditRatio=approach(e.creditRatio,clamp(.15+p.credit*.9-(p.interest-.04)*3,.05,1.5),dt,5);
-    e.confidence=approach(e.confidence,clamp(72+q.gap*35-e.unemployment*45-(e.crisis?10:0),20,90),dt,5);
+    e.confidence=approach(e.confidence,clamp(72+q.gap*35-e.unemployment*45-(e.crisis?10:0)-marketShock*80,20,90),dt,5);
     const spend=q.spendingRate*dt,interest=q.interestRate*dt,need=spend+interest,paid=Math.min(s.resources.treasury,need);s.resources.treasury-=paid;
     const paidShare=need?paid/need:1,unpaid=need-paid;e.fundingRatio=paidShare;
     // Interest arrears capitalize; a failed operating budget reduces stimulus.

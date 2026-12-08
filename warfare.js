@@ -88,6 +88,15 @@
     n.commercialAlliance=null;n.militaryAlliance=null;n.tradeOpen=false;n.tradeLast={imported:0,exported:0,tariff:0};n.relation=0;n.tension=100;
     hooks.event?.(s,'failure',aggressor?`向${n.name}宣战`:`${n.name}发动战争`,'本国目标：'+goalLabel(s,goal,n)+'；对方目标：'+goalLabel(s,enemyGoal)+'。边境贸易已中断，军队持续消耗补给，战斗自动结算。',{nationId:n.id,warDeclaration:true,dedupe:`war:${n.id}:${s.elapsed}`});
   }
+  function openEmergencyWar(s,id){
+    const nation=s.neighbors.find(n=>n.id===id);
+    if(!nation||s.warfare.wars.some(w=>w.nationId===id))return;
+    begin(s,nation,false);
+  }
+  function closeEmergencyWar(s,id){
+    const war=s.warfare.wars.find(w=>w.nationId===id);
+    if(war&&s.neighbors.some(n=>n.id===id))end(s,war,'经政府授权，双方签订停战');
+  }
   function declareWar(s,id,input){
     const w=initialize(s),n=s.neighbors.find(n=>n.id===id);
     if(!n||!summary(s).available)return {ok:false,message:'尚不能向这个国家宣战。'};
@@ -167,5 +176,5 @@
       if(n.tension>=78&&n.relation<38&&attackMotive(s,n)&&hooks.random(s)<.025*dt)begin(s,n,false);
     }
   }
-  root.CivilWarfare={configure(h){hooks=h;},initialize,tick,summary,attackMotive,civilianLoss,setMobilization,setProductionLaw,alliedSupport,mobilize,declareWar,negotiate,setWarGoal,goals,isAtWar:(s,id)=>!!s.warfare?.wars.some(w=>w.nationId===id)};
+  root.CivilWarfare={configure(h){hooks=h;},initialize,tick,summary,attackMotive,civilianLoss,openEmergencyWar,closeEmergencyWar,setMobilization,setProductionLaw,alliedSupport,mobilize,declareWar,negotiate,setWarGoal,goals,isAtWar:(s,id)=>!!s.warfare?.wars.some(w=>w.nationId===id)};
 })(typeof window!=='undefined'?window:globalThis);

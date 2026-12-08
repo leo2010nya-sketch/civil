@@ -1,0 +1,791 @@
+/* Pixel office skin for government panels — matches the executive room art (walnut frame, parchment page, wine accents) */
+:root{--px-wood:#4a2c1a;--px-wood-dark:#24150c;--px-wood-light:#7a4a28;--px-gold:#c9a24a;--px-parch:#ead8ab;--px-parch-light:#f4e7c4;--px-parch-dark:#cdb27a;--px-ink:#3a2414;--px-ink-soft:#6e4f33;--px-wine:#8a2a22;--px-moss:#3d4c23;--px-bar:repeating-linear-gradient(90deg,var(--px-moss) 0 6px,#45531f 6px 8px)}
+#detailPanel:is(body:not(.governance-mode) .atlas-panel, .charter-panel, .office-atlas){
+  --paper:var(--px-ink);--atlas-paper:var(--px-ink);--muted:var(--px-ink-soft);--gold:var(--px-wine);--sage:var(--px-moss);--line:#7a5a3a55;
+  color:var(--px-ink);border-radius:0;border:10px solid var(--px-wood);border-image:none;backdrop-filter:none;
+  background:var(--px-parch) repeating-conic-gradient(#0000 0 25%,#7a4a2810 0 50%) 0 0/4px 4px;
+  box-shadow:inset 0 0 0 2px var(--px-gold),inset 0 0 0 4px var(--px-wood-dark),0 0 0 2px var(--px-wood-dark),0 0 0 4px var(--px-gold),0 0 0 6px var(--px-wood-dark),8px 8px 0 6px #0007;
+  scrollbar-color:var(--px-wood-light) var(--px-parch-dark);image-rendering:pixelated;
+  &::before,&::after{display:none}
+
+  /* header */
+  & .panel-header{border-bottom:2px solid var(--px-wood);padding-bottom:12px;background:none}
+  & .panel-header .eyebrow{color:var(--px-wine);letter-spacing:2px;font-size:11px}
+  & .panel-header h2{font:700 26px/1.2 'Songti SC',STSong,serif;letter-spacing:5px;color:var(--px-ink);text-shadow:2px 2px 0 var(--px-parch-dark)}
+  & .panel-header h2:after{display:none}
+  & .panel-header p,& .panel-copy,& .charter-thesis{font-size:13px;line-height:1.8;color:var(--px-ink-soft)}
+  & .icon-button{color:var(--px-ink);border-radius:0}
+  & .icon-button:hover{background:var(--px-parch-dark)}
+  & .section-label{color:var(--px-wine);font-size:12px;letter-spacing:3px}
+  & .section-label:before{width:6px;height:6px;background:var(--px-wine);border:0;transform:none;border-radius:0}
+  & .section-label:after{background:none;height:0;border-top:2px dashed #7a5a3a66}
+
+  /* pixel bevel buttons */
+  & :is(.government-nav button,.nation-action-group>button,.hostile-actions>button,.instrument [data-instrument],.primary-button){background:var(--px-parch-light);color:var(--px-ink)!important;border:2px solid var(--px-wood);border-radius:0;box-shadow:inset -2px -2px 0 var(--px-parch-dark),inset 2px 2px 0 #fff8;font-size:12px}
+  & :is(.government-nav button,.nation-action-group>button,.hostile-actions>button,.instrument [data-instrument],.primary-button):hover:not(:disabled){background:#fbf0d2}
+  & :is(.government-nav button,.instrument [data-instrument]).active{background:var(--px-wine);color:var(--px-parch-light)!important;box-shadow:inset 2px 2px 0 #0005}
+  & .government-nav{background:var(--px-wood);border:0;border-radius:0;padding:4px;gap:4px;box-shadow:inset 0 0 0 2px var(--px-wood-dark)}
+  & .war-action{color:var(--px-wine)!important;border-color:var(--px-wine)!important}
+
+  /* second-level tabs: plain underline so the hierarchy reads */
+  & .charter-domains{border:0;border-bottom:2px solid #7a5a3a44;background:none}
+  & .charter-domains button{background:none;border:0;box-shadow:none;border-radius:0;color:var(--px-ink-soft);font-size:13px;border-bottom:3px solid transparent;margin-bottom:-2px}
+  & .charter-domains button.active{color:var(--px-wine);border-bottom-color:var(--px-wine);font-weight:600}
+  & .charter-domains button.active:after{display:none}
+
+  /* charter list + edict */
+  & .charter-entry{background:none;border:0;border-bottom:2px dotted #7a5a3a44;border-radius:0;color:var(--px-ink);font-size:13px}
+  & .charter-entry small{color:var(--px-ink-soft);font-size:11px}
+  & .charter-entry:before{border-radius:0;width:6px;height:6px;transform:none}
+  & .charter-entry.ready:before{background:var(--px-moss)}
+  & .charter-entry.enacted:before,& .charter-entry.enacted small{background:var(--px-wine);color:var(--px-wine)}
+  & .charter-entry.enacted small{background:none}
+  & .charter-entry.active{background:var(--px-parch-light);box-shadow:inset 4px 0 0 var(--px-wine),0 0 0 2px var(--px-wood)}
+  & .charter-entry:hover:not(.active){background:#f4e7c488}
+  & .charter-edict{background:var(--px-parch-light);background-image:none;border:2px solid var(--px-wood);border-radius:0;box-shadow:4px 4px 0 #7a4a2855}
+  & .charter-era{color:var(--px-wine);font-size:11px}
+  & .charter-edict h3{font:700 28px/1.2 'Songti SC',STSong,serif;letter-spacing:6px;color:var(--px-ink);text-shadow:2px 2px 0 var(--px-parch-dark)}
+  & .charter-edict blockquote{background:#e3cc98;border:0;border-left:4px solid var(--px-wine);border-radius:0;color:var(--px-ink);font-size:13px}
+  & .charter-edict blockquote:before{display:none}
+  & .charter-seal{writing-mode:horizontal-tb;background:none;border:2px solid var(--px-wine);border-radius:0;color:var(--px-wine);padding:3px 8px;font-size:11px;letter-spacing:2px;box-shadow:2px 2px 0 #8a2a2233;transform:none}
+  & :is(.charter-edict.locked,.charter-edict.conflict) .charter-seal{border-color:var(--px-ink-soft);color:var(--px-ink-soft)}
+
+  /* figures */
+  & .metric,& .atlas-summary{background:var(--px-parch-light);border:2px solid #7a5a3a66;border-radius:0;box-shadow:none}
+  & :is(.metric b,.gauge-head b,.dossier-figures dd,.log-progress b,.log-index){font-family:ui-monospace,'SF Mono',Menlo,monospace;color:var(--px-ink)}
+  & .metric em{color:var(--px-moss)}
+  & .tag{background:var(--px-parch-dark);color:var(--px-ink);border-radius:0;font-size:11px}
+  & .costs{color:var(--px-ink-soft)}
+  & .costs .insufficient{color:var(--px-wine)}
+  & input[type=range]{-webkit-appearance:none;appearance:none;height:10px;background:var(--px-parch-dark);border:2px solid var(--px-wood);border-radius:0}
+  & input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:18px;background:var(--px-wine);border:2px solid var(--px-wood);border-radius:0}
+  & :is(.coverage,.gauge-track){height:10px;background:var(--px-parch-dark);border:2px solid var(--px-wood);border-radius:0}
+  & :is(.coverage,.gauge-track) i{background:var(--px-bar);border-radius:0;box-shadow:none}
+  & .gauge.tension .gauge-track i{background:repeating-linear-gradient(90deg,var(--px-wine) 0 6px,#5e1a14 6px 8px)}
+  & .gauge-track span{background:var(--px-wood)}
+
+  /* atlas chart: old sea chart on a wood board */
+  & .atlas-chart{background:var(--px-wood-dark);border:2px solid var(--px-wood);box-shadow:inset 0 0 0 2px var(--px-gold);border-radius:0;padding:8px}
+  & .atlas-chart svg{display:block;max-width:340px;margin:0 auto;filter:sepia(.85) saturate(1.3) hue-rotate(-8deg) contrast(1.05)}
+  & .atlas-legend{color:var(--px-ink-soft);font-size:11px}
+
+  /* dossiers / logbook */
+  & :is(.nation-card.dossier,.hostile-card.dossier,.expedition-card.logbook){background:var(--px-parch-light);border:2px solid var(--px-wood);border-radius:0;box-shadow:inset 4px 0 0 var(--nation-color,var(--px-wine)),4px 4px 0 #7a4a2844}
+  & .nation-card.dossier.selected{outline:2px solid var(--px-gold);outline-offset:2px}
+  & :is(.dossier .nation-name,.dossier .hostile-name){color:var(--px-ink);font-weight:700}
+  & .trade-state{background:none;border:2px solid currentColor;border-radius:0;color:var(--px-ink-soft);font-size:11px}
+  & .trade-state.open{color:var(--px-moss)}
+  & .trade-state.blocked{color:#a0601a}
+  & .trade-state.embargo{color:var(--px-wine);background:none}
+  & .ribbon{background:var(--px-parch-dark);color:var(--px-ink);border-radius:0;font-size:11px}
+  & .ribbon.pact{background:#c9d19a;color:#3a4518}
+  & .ribbon.war{background:#e3b2a4;color:var(--px-wine)}
+  & .dossier-ledger{background:#e3cc98;border:2px dashed #7a5a3a88;border-radius:0}
+  & :is(.ledger-columns span,.ledger-columns strong,.chronicle li){color:var(--px-ink);font-size:12px}
+  & .ledger-columns svg{color:var(--px-moss)}
+  & .nation-action-group h4{color:var(--px-wine);border-bottom:2px solid #7a5a3a44;font-size:11px}
+  & .chronicle ol{border-left:2px dashed var(--px-ink-soft)}
+  & .chronicle li:before{background:var(--px-wine);border:0;transform:none;border-radius:0}
+  & .chronicle time{color:var(--px-wine)}
+  & .military-shortcut{background:#f1dcc0;border:2px solid var(--px-wine);border-radius:0;color:var(--px-ink)}
+  & .expedition-brief{border-color:#7a5a3a55}
+  & .log-index{color:var(--px-wine);opacity:1}
+}
+/* effect chips: ink on parchment instead of the dark-theme pale green */
+#detailPanel:is(body:not(.governance-mode) .atlas-panel, .charter-panel, .office-atlas) .charter-effects span{background:var(--px-parch);border:2px solid #7a5a3a66;border-radius:0;color:var(--px-ink);box-shadow:2px 2px 0 #7a4a2822}
+#detailPanel:is(body:not(.governance-mode) .atlas-panel, .charter-panel, .office-atlas) .charter-effects span b{color:var(--px-moss);font-weight:700}
+#detailPanel:is(body:not(.governance-mode) .atlas-panel, .charter-panel, .office-atlas) .charter-effects span.loss{background:#ecd0b8;border-color:#8a2a2266}
+#detailPanel:is(body:not(.governance-mode) .atlas-panel, .charter-panel, .office-atlas) .charter-effects span.loss b{color:var(--px-wine)}
+#detailPanel:is(body:not(.governance-mode) .atlas-panel, .charter-panel, .office-atlas) .charter-effects .charter-none{background:none;border:2px dashed #7a5a3a66;color:var(--px-ink-soft)}
+#detailPanel:is(body:not(.governance-mode) .atlas-panel, .charter-panel, .office-atlas) .charter-upkeep{color:var(--px-ink-soft)}
+
+/* event notice: parchment slip in a walnut frame, matching the office panels */
+#eventPopup{background:var(--px-parch-light) repeating-conic-gradient(#0000 0 25%,#7a4a280c 0 50%) 0 0/4px 4px;color:var(--px-ink);border:4px solid var(--px-wood);border-radius:0;backdrop-filter:none;box-shadow:inset 0 0 0 2px var(--px-gold),0 0 0 2px var(--px-wood-dark),6px 6px 0 2px #0006}
+#eventPopup .event-meta{color:var(--px-wine);letter-spacing:2px}
+#eventPopup h3{font-family:'Songti SC',STSong,serif;color:var(--px-ink);letter-spacing:3px;text-shadow:2px 2px 0 var(--px-parch-dark)}
+#eventPopup p,#eventPopup footer{color:var(--px-ink-soft)}
+#eventPopup footer{border-top:2px dashed #7a5a3a55}
+#eventPopup #ackEvent{background:var(--px-wine);color:var(--px-parch-light);border:2px solid var(--px-wood);border-radius:0;box-shadow:inset 2px 2px 0 #fff3,inset -2px -2px 0 #0004}
+
+/* keep the notice clear of an open panel: beside it on desktop, a slim strip at the top on phones */
+body:has(#detailPanel:not(.hidden)) #eventPopup:not(.important){left:26px;right:auto;top:auto;bottom:96px;transform:none;width:min(340px,calc(100vw - 52px))}
+@media(max-width:700px){
+  body:has(#detailPanel:not(.hidden)) #eventPopup:not(.important){left:8px;right:8px;top:8px;bottom:auto;width:auto;max-height:none;padding:10px 14px;z-index:40}
+  body:has(#detailPanel:not(.hidden)) #eventPopup:not(.important) :is(p,.event-data){display:none}
+  body:has(#detailPanel:not(.hidden)) #eventPopup:not(.important) h3{font-size:16px;margin:4px 0 6px}
+  body:has(#detailPanel:not(.hidden)) #eventPopup:not(.important) footer{margin-top:6px;padding-top:6px}
+}
+
+/* slider scale and instrument notes: ink instead of the dark-theme muted tone */
+#detailPanel:is(body:not(.governance-mode) .atlas-panel, .charter-panel, .office-atlas) .instrument-scale,
+#detailPanel:is(body:not(.governance-mode) .atlas-panel, .charter-panel, .office-atlas) .instrument-scale *{color:var(--px-ink-soft);opacity:1}
+#detailPanel:is(body:not(.governance-mode) .atlas-panel, .charter-panel, .office-atlas) .instrument>small{color:var(--px-ink-soft)}
+
+@media(max-width:700px){
+  #detailPanel:is(body:not(.governance-mode) .atlas-panel, .charter-panel, .office-atlas){border-width:6px}
+  /* 6 tabs: two even rows of three instead of 5 + 1 */
+  #detailPanel:is(body:not(.governance-mode) .atlas-panel, .charter-panel, .office-atlas) .government-nav{display:grid;grid-template-columns:repeat(3,1fr);width:100%}
+  #detailPanel:is(body:not(.governance-mode) .atlas-panel, .charter-panel, .office-atlas) .government-nav button{padding:8px 4px}
+}
+
+/* The office uses the same charter page at full-screen scale. */
+body.governance-mode #detailPanel.office-atlas:not(.building-detail) {
+  inset: 0;
+  z-index: 35;
+  width: auto;
+  max-height: none;
+  padding: clamp(22px, 4vw, 56px);
+  scrollbar-width: thin;
+}
+body.governance-mode .office-atlas > * {
+  max-width: 1180px;
+  margin-inline: auto;
+}
+body.governance-mode .charter-panel .charter-layout {
+  grid-template-columns: minmax(220px, 25%) minmax(0, 1fr);
+  gap: clamp(20px, 4vw, 48px);
+}
+body.governance-mode .charter-panel .charter-entry,
+body.governance-mode .charter-panel .charter-domains button {
+  min-height: 44px;
+}
+
+/* Map workspaces use the dossier palette for their existing controls. */
+#detailPanel.atlas-workspace.policy-workbench {width: min(800px, calc(100vw - 32px))}
+#detailPanel:is(.atlas-workspace,.office-atlas:not(.charter-panel)) {
+  & :is(.project-card,.feedback-card,.development-node,.mineral-card,.stock-card,
+        .automation-plan,.build-location,.estimate,.proposal-card,.empty-note,.archive-entry,.history-item) {
+    background: var(--px-parch-light);
+    color: var(--px-ink);
+    border: 2px solid #7a5a3a66;
+    border-radius: 0;
+    box-shadow: 2px 2px 0 #7a4a2826;
+  }
+  & :is(.project-card.selected,.policy-select.active,.choice-row button.active,
+        .editor-tabs button.active,.clause-chips button.active,.size-options button.active) {
+    color: var(--px-wine);
+    background: #eedab0;
+    box-shadow: inset 3px 0 var(--px-wine);
+  }
+  & :is(.project-name,h3,h4,.project-icon,.workspace-status,.list-caption,
+        .stock-flows,.policy-drawback,.search-status,.build-location,.form-label,
+        .policy-results summary,.preview-warning,.territory-note) {color: var(--px-ink)}
+  & :is(.project-card p,.policy-select small,.empty-note,.proposal-card p) {color: var(--px-ink-soft)}
+  & :is(.secondary-button,.subtle-button,.choice-row button,.new-policy,.size-options button,
+        .clause-chips button,.building-group summary,.policy-select) {
+    border: 1px solid var(--px-wood-light);
+    border-radius: 0;
+    background-color: var(--px-parch-light);
+    color: var(--px-ink);
+  }
+  & :is(input:not([type=range]),select,textarea) {
+    background: var(--px-parch-light);
+    border: 1px solid var(--px-wood-light);
+    border-radius: 0;
+    color: var(--px-ink);
+  }
+  & input::placeholder, & textarea::placeholder {color: var(--px-ink-soft)}
+  & :is(.policy-sidebar,.policy-editor,.form-actions) {
+    background: var(--px-parch);
+    border-color: var(--line);
+  }
+  & .policy-layout {min-width: 0}
+  & .report-chart {border: 2px solid var(--px-wood); border-radius: 0}
+}
+#detailPanel:is(.atlas-workspace,.charter-panel,.office-atlas) :is(button,input,select,textarea):focus-visible {
+  outline: 2px solid var(--px-wine);
+  outline-offset: 2px;
+}
+@media (max-width: 700px) {
+  body.governance-mode #detailPanel.office-atlas {padding: 16px}
+  body.governance-mode .charter-panel .charter-layout {grid-template-columns: minmax(0, 1fr); gap: 12px}
+  body.governance-mode .charter-panel .charter-domains {
+    max-width: 100%;
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  #detailPanel.atlas-workspace {padding: 16px}
+}
+
+#detailPanel.office-atlas:not(.charter-panel) {
+  & .metrics {grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr))}
+  & :is(.charter-dial,.tax-card,.feedback-card,.reform-progress-card,.culture-region,
+        .unrest-card,.social-alert,.project-card,.empty-note,.government-letter,.development-node,.automation-plan) {
+    background: var(--px-parch-light);
+    color: var(--px-ink);
+    border: 2px solid #7a5a3a66;
+    border-radius: 0;
+    box-shadow: 3px 3px 0 #7a4a2826;
+  }
+  & :is(h3,h4,.project-name,.tax-base b,.budget-row label span,.unrest-card strong) {color: var(--px-ink)}
+  & :is(.policy-drawback,.tax-base,.culture-region small,.culture-region span) {color: var(--px-ink-soft)}
+  & :is(select,.subtle-button,.secondary-button,.social-actions button,.charter-managed) {
+    background: var(--px-parch-light);
+    color: var(--px-ink);
+    border: 1px solid var(--px-wood-light);
+    border-radius: 0;
+  }
+  & .tax-card .metrics {margin-inline: 0}
+  & .culture-region {width: 100%; display: block}
+  & .charter-desk {min-width: 0}
+}
+
+
+#detailPanel.office-atlas[data-office-panel=cabinet] {
+  & .direction-control {
+    padding: 14px 16px;
+    background: var(--px-parch-light);
+    border: 1px solid var(--px-wood-light);
+  }
+  & [data-letter][data-accept="0"] {
+    border: 1px solid var(--px-wood-light);
+    padding: 8px 14px;
+    color: var(--px-ink);
+  }
+}
+#detailPanel.office-atlas .development-tree {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+}
+#detailPanel:is(.office-atlas,.atlas-workspace) .development-requirements li.met {
+  color: var(--px-moss);
+}
+
+#detailPanel.office-atlas {
+  & .atlas-chart svg {max-width: 420px}
+  & .report-chart {display: block; max-width: min(100%, 680px)}
+  & .report-chart text {fill: var(--px-ink-soft)}
+  & :is(textarea, .form-label input) {width: 100%}
+  & textarea {min-height: 140px; resize: vertical}
+}
+
+/* Shared controls across the title screen, map and office. */
+:is(#dialog,#eventPopup,#officeInteraction,#toastRegion,#startScreen) {
+  --paper: var(--px-ink);
+  --muted: var(--px-ink-soft);
+  --sage: var(--px-moss);
+  --gold: var(--px-wine);
+  --line: #7a5a3a66;
+  color: var(--paper);
+}
+:is(#dialog,#toastRegion),
+body.governance-mode :is(#officeInteraction,#dialog,#eventPopup.urgent-letter) {
+  background: var(--px-parch) repeating-conic-gradient(#0000 0 25%,#7a4a2810 0 50%) 0 0/4px 4px;
+  color: var(--px-ink);
+  border: 3px solid var(--px-wood);
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px var(--px-gold), 3px 3px 0 var(--px-wood-dark);
+  backdrop-filter: none;
+}
+#dialog :is(h2,h3), body.governance-mode #officeInteraction strong {
+  color: var(--px-ink);
+}
+#dialog label,
+body.governance-mode #eventPopup.urgent-letter p {
+  color: var(--px-ink-soft);
+}
+#dialog button, #eventPopup button,
+body.governance-mode #officeInteraction button,
+body.governance-mode #residence #residenceMap {
+  background: var(--px-parch-light);
+  color: var(--px-ink);
+  border: 1px solid var(--px-wood-light);
+  border-radius: 0;
+  box-shadow: inset -2px -2px 0 var(--px-parch-dark);
+  text-shadow: none;
+}
+:is(#hud,#mapControls,#timeControls,#dialog,#eventPopup,#officeInteraction,#startScreen)
+button:not(:disabled):hover {filter: brightness(1.08)}
+#dialog :is(button.active,.primary-button), #eventPopup #ackEvent,
+body.governance-mode #eventPopup.urgent-letter #ackEvent,
+body.governance-mode #officeInteraction button {
+  background: var(--px-wine);
+  color: var(--px-parch-light);
+  border-color: var(--px-wood);
+  box-shadow: inset 2px 2px 0 #0004;
+}
+#dialog :is(input:not([type=range]),select,textarea) {
+  background: var(--px-parch-light);
+  color: var(--px-ink);
+  border: 1px solid var(--px-wood-light);
+  border-radius: 0;
+}
+#dialog .start-mode-options button.active :is(span,svg),
+#startScreen #newGameButton :is(span,strong,small,em,svg) {color: inherit}
+#startScreen .start-actions :is(strong,small,em,svg) {color: inherit}
+#dialog .form-actions {background: var(--px-parch)}
+#officeInteraction kbd {color: inherit; border-color: currentColor}
+#residence #residenceMap:after {color: var(--px-ink)}
+:is(#hud,#mapControls,#timeControls,#dialog,#eventPopup,#officeInteraction,#startScreen,#residence)
+:is(button,input,select,textarea):focus-visible {
+  outline: 2px solid var(--px-wine);
+  outline-offset: 2px;
+}
+
+#detailPanel:is(.atlas-panel,.charter-panel,.office-atlas) {
+  & :is(.war-card,.stock-card,.mineral-card,.tax-card,.feedback-card,.economy-phase,
+        .peace-state,.settlement-summary,.reform-progress-card,.culture-region,.unrest-card) {
+    background: var(--px-parch-light);
+    color: var(--px-ink);
+    border: 1px solid var(--px-wood-light);
+    border-radius: 0;
+  }
+  & :is(input:not([type=range]),select,textarea) {
+    background: var(--px-parch-light);
+    color: var(--px-ink);
+    border: 1px solid var(--px-wood-light);
+    border-radius: 0;
+  }
+  & :is(.choice-row button,.secondary-button,.subtle-button,.social-actions button) {
+    background: var(--px-parch-light);
+    color: var(--px-ink);
+    border: 1px solid var(--px-wood-light);
+    border-radius: 0;
+  }
+  & :is(.choice-row button.active,.choice-row .primary-button) {
+    background: var(--px-wine);
+    color: var(--px-parch-light) !important;
+  }
+}
+
+#detailPanel .capacity-comparison .metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#detailPanel .metric {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#residence #residenceMap {
+  background: var(--px-parch-light) !important;
+  border: 2px solid var(--px-wood);
+}
+
+#startScreen .start-actions > :is(.continue-button,.new-game-button,.load-button) {
+  background: #573924;
+  border: 1px solid #a98651;
+  color: var(--px-parch-light) !important;
+  border-radius: 0;
+}
+#startScreen .start-actions > :is(.continue-button,.new-game-button,.load-button):hover,
+#startScreen .start-actions > :is(.continue-button,.new-game-button,.load-button):focus-visible {background: #755032}
+#startScreen .start-actions > :is(.continue-button,.new-game-button,.load-button):active {background: #432919}
+
+#detailPanel[data-office-panel=journal] :is(.archive-entry,#diaryText,.form-label) {
+  width: 100%;
+  max-width: 1180px;
+  box-sizing: border-box;
+}
+#detailPanel[data-office-panel=journal] .archive-entry {margin-block: 12px}
+#detailPanel[data-office-panel=journal] .form-label {display: block}
+#detailPanel[data-office-panel=journal] :is(#residentNameInput,#diaryText) {
+  display: block;
+  margin-top: 8px;
+}
+#detailPanel:is(.atlas-panel,.office-atlas,.charter-panel)
+:is(.positive,.gain,.met,.effect-values b,.development-requirements li.met,
+    .metric em,.report-chart text,.economy-chart text) {
+  color: var(--px-moss);
+  fill: var(--px-moss);
+}
+
+#detailPanel.building-detail {
+  width: min(430px, calc(100vw - 32px));
+}
+
+#startScreen .start-actions > button > svg {color: inherit !important}
+
+/* ---- Aged brown parchment weathering for map panels & governance office desk ---- */
+#detailPanel:is(body:not(.governance-mode) .atlas-panel, .charter-panel, .office-atlas) {
+  --px-ink-soft: #5e4127;
+  --muted: #5e4127;
+  --line: #6e46245c;
+  --px-age-c: 168px;
+  --px-age-et: 34px;
+  --px-age-eb: 38px;
+  --px-age-el: 32px;
+  --px-age-er: 36px;
+  --px-age-shift: 24px 18px;
+  --px-age-folds: linear-gradient(#0000, #0000);
+  background-color: var(--px-parch);
+  background-image:
+    url('assets/ui/parchment/corner-tl.png'),
+    url('assets/ui/parchment/corner-tr.png'),
+    url('assets/ui/parchment/corner-bl.png'),
+    url('assets/ui/parchment/corner-br.png'),
+    url('assets/ui/parchment/edge-t.png'),
+    url('assets/ui/parchment/edge-b.png'),
+    url('assets/ui/parchment/edge-l.png'),
+    url('assets/ui/parchment/edge-r.png'),
+    radial-gradient(124% 112% at 48% 44%, #0000 50%, #7d4a1e21 82%, #522c113d 100%),
+    url('assets/ui/parchment/grain.png'),
+    url('assets/ui/parchment/stains.png'),
+    var(--px-age-folds),
+    repeating-conic-gradient(#0000 0 25%, #7a4a280a 0 50%),
+    linear-gradient(156deg, #eddcaf 0%, #e7d19f 52%, #dec48d 100%);
+  background-position:
+    left top,
+    right top,
+    left bottom,
+    right bottom,
+    left top,
+    left bottom,
+    left top,
+    right top,
+    center,
+    0 0,
+    var(--px-age-shift),
+    0 0,
+    0 0,
+    0 0;
+  background-size:
+    var(--px-age-c) var(--px-age-c),
+    calc(var(--px-age-c) * 1.04) var(--px-age-c),
+    calc(var(--px-age-c) * 1.12) calc(var(--px-age-c) * 1.04),
+    calc(var(--px-age-c) * 1.08) calc(var(--px-age-c) * 1.06),
+    360px var(--px-age-et),
+    392px var(--px-age-eb),
+    var(--px-age-el) 368px,
+    var(--px-age-er) 408px,
+    100% 100%,
+    188px 164px,
+    496px 424px,
+    100% 100%,
+    4px 4px,
+    100% 100%;
+  background-repeat:
+    no-repeat, no-repeat, no-repeat, no-repeat,
+    repeat-x, repeat-x, repeat-y, repeat-y,
+    no-repeat,
+    repeat,
+    repeat,
+    no-repeat,
+    repeat,
+    no-repeat;
+  background-attachment:
+    scroll, scroll, scroll, scroll,
+    scroll, scroll, scroll, scroll,
+    scroll,
+    local,
+    local,
+    scroll,
+    local,
+    scroll;
+  box-shadow:
+    inset 0 0 0 2px var(--px-gold),
+    inset 0 0 0 4px var(--px-wood-dark),
+    inset 0 0 0 6px #5a32143a,
+    inset 0 0 26px 4px #6b3d1944,
+    inset 0 0 74px 8px #8c552326,
+    0 0 0 2px var(--px-wood-dark),
+    0 0 0 4px var(--px-gold),
+    0 0 0 6px var(--px-wood-dark),
+    8px 8px 0 6px #0007;
+
+  /* Subtle page-header crease tint & weathered rules */
+  & .panel-header {
+    background: linear-gradient(180deg, #0000 66%, #7a481e15 100%);
+    border-bottom-color: #543118;
+  }
+  & .section-label:after { border-top-color: #6e452375; }
+
+  /* Subtle stain shifts per page so each tab feels like its own chronicle leaf */
+  &[data-office-panel=build] { --px-age-shift: 112px 46px; }
+  &[data-office-panel=development] { --px-age-shift: 248px 120px; }
+  &[data-office-panel=report], &[data-office-panel=officeReport] { --px-age-shift: 340px 78px; }
+  &[data-office-panel=hostile], &[data-office-panel=war] { --px-age-shift: 68px 236px; }
+  &[data-office-panel=exploration] { --px-age-shift: 190px 302px; }
+  &[data-office-panel=budget], &[data-office-panel=economy] { --px-age-shift: 404px 184px; }
+  &[data-office-panel=cabinet] { --px-age-shift: 152px 164px; }
+  &[data-office-panel=journal] { --px-age-shift: 296px 268px; }
+  &[data-office-panel=automation] { --px-age-shift: 84px 142px; }
+  &[data-office-panel=reform] { --px-age-shift: 224px 54px; }
+  &[data-office-panel=proposals] { --px-age-shift: 372px 244px; }
+
+  /* Hero document sheets (edict, letters, archive entries, policy editor) */
+  & :is(.charter-edict, .government-letter, .archive-entry, .policy-editor) {
+    --px-card-shift: 0 0;
+    background-color: #f2e3bd;
+    background-image:
+      url('assets/ui/parchment/sheet-tl.png'),
+      url('assets/ui/parchment/sheet-br.png'),
+      radial-gradient(122% 114% at 46% 42%, #0000 56%, #824d201c 86%, #5c331433 100%),
+      url('assets/ui/parchment/grain.png'),
+      linear-gradient(160deg, #f5e9c6f5 0%, #f0e0b5f2 58%, #e5ce9af0 100%);
+    background-position: left top, right bottom, center, var(--px-card-shift), 0 0;
+    background-size: 118px 104px, 160px 136px, 100% 100%, 188px 164px, 100% 100%;
+    background-repeat: no-repeat, no-repeat, no-repeat, repeat, no-repeat;
+    border-color: #5b371c;
+    box-shadow:
+      inset 0 0 0 1px #b5864955,
+      inset 0 0 24px #7d4a1e2b,
+      inset 0 -2px 0 #b88a4f3d,
+      4px 4px 0 #59331757;
+  }
+  & :is(.charter-edict, .policy-editor) {
+    background-image:
+      url('assets/ui/parchment/sheet-tl.png'),
+      url('assets/ui/parchment/sheet-br.png'),
+      radial-gradient(122% 114% at 46% 42%, #0000 56%, #824d201c 86%, #5c331433 100%),
+      url('assets/ui/parchment/grain.png'),
+      repeating-linear-gradient(0deg, #0000 0 30px, #7b481e0f 30px 32px),
+      linear-gradient(160deg, #f5e9c6f7 0%, #f0e0b5f5 58%, #e5ce9af2 100%);
+    background-position: left top, right bottom, center, 16px 12px, 0 10px, 0 0;
+    background-size: 138px 120px, 192px 164px, 100% 100%, 188px 164px, 100% 32px, 100% 100%;
+    background-repeat: no-repeat, no-repeat, no-repeat, repeat, repeat-y, no-repeat;
+  }
+  & .charter-edict blockquote,
+  & .dossier-ledger {
+    background-color: #e1c68c;
+    background-image:
+      url('assets/ui/parchment/grain.png'),
+      linear-gradient(165deg, #e6ce99 0%, #dfc284 64%, #d5b472 100%);
+    background-size: 188px 164px, 100% 100%;
+    background-repeat: repeat, no-repeat;
+    box-shadow: inset 0 0 14px #6b3d1928;
+  }
+  & .charter-seal {
+    background-image: radial-gradient(circle at 30% 30%, #8a2a2212, #8a2a2204 70%);
+  }
+
+  /* Dossiers & expedition logbooks */
+  & :is(.nation-card.dossier, .hostile-card.dossier, .expedition-card.logbook) {
+    --px-card-shift: 0 0;
+    background-color: #f2e2bc;
+    background-image:
+      url('assets/ui/parchment/sheet-tl.png'),
+      url('assets/ui/parchment/sheet-br.png'),
+      radial-gradient(115% 110% at 48% 45%, #0000 58%, #7d4a1e1c 92%, #5c33142e 100%),
+      url('assets/ui/parchment/grain.png'),
+      linear-gradient(158deg, #f5e9c6f2 0%, #efe0b4ef 58%, #e5cd99ec 100%);
+    background-position: left top, right bottom, center, var(--px-card-shift), 0 0;
+    background-size: 92px 80px, 128px 108px, 100% 100%, 188px 164px, 100% 100%;
+    background-repeat: no-repeat, no-repeat, no-repeat, repeat, no-repeat;
+    box-shadow:
+      inset 4px 0 0 var(--nation-color, var(--px-wine)),
+      inset 0 0 18px #7a471d26,
+      4px 4px 0 #5933174d;
+  }
+
+  /* Compact cards, slips & metric tiles */
+  & :is(.project-card, .metric, .atlas-summary, .charter-dial, .tax-card, .war-card,
+        .stock-card, .mineral-card, .feedback-card, .economy-phase, .peace-state,
+        .settlement-summary, .reform-progress-card, .culture-region, .unrest-card,
+        .development-node, .automation-plan, .build-location, .estimate, .proposal-card,
+        .empty-note, .history-item, .social-alert, .direction-control, .currency-innovation) {
+    --px-card-shift: 0 0;
+    background-color: #f1e2ba;
+    background-image:
+      radial-gradient(88% 82% at 100% 100%, #78451c22, #0000 66%),
+      radial-gradient(76% 74% at 0% 0%, #8f582616, #0000 60%),
+      url('assets/ui/parchment/grain.png'),
+      linear-gradient(155deg, #f5e9c7eb 0%, #efe0b5e8 58%, #e5cd99e4 100%);
+    background-position: right bottom, left top, var(--px-card-shift), 0 0;
+    background-size: 100% 100%, 100% 100%, 188px 164px, 100% 100%;
+    background-repeat: no-repeat, no-repeat, repeat, no-repeat;
+    border-color: #70492788;
+    border-radius: 0;
+    box-shadow:
+      inset 0 0 14px #7d4a1e20,
+      inset 0 -1px 0 #a97b4240,
+      2px 2px 0 #6137172e;
+  }
+  & .atlas-summary .metric {
+    background: none;
+    box-shadow: none;
+  }
+  & .project-card:hover:not(:disabled):not(.selected) {
+    background-image:
+      radial-gradient(88% 82% at 100% 100%, #78451c1c, #0000 66%),
+      url('assets/ui/parchment/grain.png'),
+      linear-gradient(155deg, #f9f0d4f2 0%, #f4e6c0f0 60%, #ebd6a6eb 100%);
+    background-position: right bottom, var(--px-card-shift), 0 0;
+    background-size: 100% 100%, 188px 164px, 100% 100%;
+    background-repeat: no-repeat, repeat, no-repeat;
+  }
+  & .project-card.selected,
+  & .charter-entry.active {
+    background-color: #ead39d;
+    background-image:
+      radial-gradient(90% 90% at 100% 100%, #78451c24, #0000 68%),
+      url('assets/ui/parchment/grain.png'),
+      linear-gradient(155deg, #f3e4be 0%, #ead29b 100%);
+    background-size: 100% 100%, 188px 164px, 100% 100%;
+    background-repeat: no-repeat, repeat, no-repeat;
+    box-shadow: inset 4px 0 0 var(--px-wine), inset 0 0 12px #7a471d22, 0 0 0 2px var(--px-wood);
+  }
+
+  /* Offset grain per sibling so stacked slips never repeat identical specks */
+  & :is(.project-card, .metric, .archive-entry, .government-letter, .dossier, .logbook,
+        .tax-card, .unrest-card, .development-node, .feedback-card, .mineral-card, .stock-card):nth-child(3n+2) {
+    --px-card-shift: 62px 38px;
+  }
+  & :is(.project-card, .metric, .archive-entry, .government-letter, .dossier, .logbook,
+        .tax-card, .unrest-card, .development-node, .feedback-card, .mineral-card, .stock-card):nth-child(3n+3) {
+    --px-card-shift: 128px 94px;
+  }
+  & :is(.project-card, .metric, .archive-entry, .government-letter, .dossier, .logbook,
+        .tax-card, .unrest-card, .development-node, .feedback-card, .mineral-card, .stock-card):nth-child(5n+4) {
+    --px-card-shift: 36px 122px;
+  }
+
+  /* Policy workbench sidebar & sticky actions let backing stains breathe */
+  & .policy-sidebar {
+    background-color: #d8bb8236;
+    background-image: url('assets/ui/parchment/grain.png');
+    background-size: 188px 164px;
+    border-color: #6b432266;
+    box-shadow: inset -8px 0 16px -8px #6b3d192e;
+  }
+  & .form-actions {
+    background-color: #e4cb95f0;
+    background-image:
+      url('assets/ui/parchment/grain.png'),
+      linear-gradient(180deg, #e7d09ef2, #dcc087f5);
+    background-size: 188px 164px, 100% 100%;
+    border-top: 2px solid #6b432277;
+    box-shadow: inset 0 6px 14px -8px #6b3d1933;
+  }
+
+  /* Recessed paper inputs, weathered chips & tags */
+  & :is(input:not([type=range]), select, textarea) {
+    background-color: #f4e7c5;
+    background-image:
+      url('assets/ui/parchment/grain.png'),
+      linear-gradient(180deg, #eee0b8 0%, #f6ebd0 18%, #f2e4bf 100%);
+    background-size: 188px 164px, 100% 100%;
+    border-color: #6b4220;
+    box-shadow: inset 2px 2px 5px #6b3d1928, inset -1px -1px 0 #fff7de88;
+  }
+  & .building-search {
+    background-color: #e5cb94cc;
+    background-image: url('assets/ui/parchment/grain.png');
+    background-size: 188px 164px;
+    border: 2px solid #6b4220;
+    border-radius: 0;
+    box-shadow: inset 2px 2px 5px #6b3d1924;
+  }
+  & .building-search input {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+  & :is(.charter-effects span:not(.loss):not(.charter-none), .tag, .ribbon:not(.pact):not(.war)) {
+    background-image: url('assets/ui/parchment/grain.png');
+    background-size: 188px 164px;
+    box-shadow: inset 0 0 8px #70411b22, 1px 1px 0 #6e421e22;
+  }
+  & :is(.charter-effects span.loss, .ribbon.pact, .ribbon.war) {
+    background-image: url('assets/ui/parchment/grain.png');
+    background-size: 188px 164px;
+    box-shadow: inset 0 0 8px #6b3d191e;
+  }
+  & :is(.government-nav button, .nation-action-group > button, .hostile-actions > button,
+        .instrument [data-instrument], .primary-button):not(.active) {
+    background-image:
+      url('assets/ui/parchment/grain.png'),
+      linear-gradient(180deg, #f6ebd0 0%, #ecd9ac 100%);
+    background-size: 188px 164px, 100% 100%;
+    box-shadow: inset -2px -2px 0 #c2a062, inset 2px 2px 0 #fff7df88, inset 0 0 8px #7a481e1c;
+  }
+  & :is(.government-nav button, .nation-action-group > button, .hostile-actions > button,
+        .instrument [data-instrument], .primary-button):not(.active):hover:not(:disabled) {
+    background-image:
+      url('assets/ui/parchment/grain.png'),
+      linear-gradient(180deg, #fbf2d9 0%, #f3e4bc 100%);
+  }
+
+  /* Wide charter & workbench panels: subtle folio fold creases & larger worn corners */
+  &:is(.charter-panel, .policy-workbench) {
+    --px-age-c: 218px;
+    --px-age-et: 40px;
+    --px-age-eb: 46px;
+    --px-age-el: 38px;
+    --px-age-er: 44px;
+    --px-age-folds:
+      linear-gradient(180deg,
+        #0000 0, #0000 calc(37% - 10px),
+        #7d4a1e0e calc(37% - 2px), #5d34151e 37%, #fff5d828 calc(37% + 2px), #0000 calc(37% + 12px),
+        #0000 calc(72% - 8px),
+        #7d4a1e0c calc(72% - 2px), #5d34151a 72%, #fff5d822 calc(72% + 2px), #0000 calc(72% + 10px),
+        #0000 100%);
+  }
+}
+
+/* Full-screen governance desk panels: richer vintage edge burn & double-page folio crease */
+body.governance-mode #detailPanel.office-atlas:not(.building-detail) {
+  --px-age-c: 268px;
+  --px-age-et: 48px;
+  --px-age-eb: 54px;
+  --px-age-el: 48px;
+  --px-age-er: 52px;
+  --px-age-folds:
+    linear-gradient(180deg,
+      #0000 0, #0000 calc(36% - 12px),
+      #7d4a1e11 calc(36% - 2px), #5b321422 36%, #fff5d82a calc(36% + 2px), #0000 calc(36% + 14px),
+      #0000 calc(71% - 10px),
+      #7d4a1e0e calc(71% - 2px), #5b32141c 71%, #fff5d822 calc(71% + 2px), #0000 calc(71% + 12px),
+      #0000 100%);
+  box-shadow:
+    inset 0 0 0 2px var(--px-gold),
+    inset 0 0 0 4px var(--px-wood-dark),
+    inset 0 0 0 6px #5a321440,
+    inset 0 0 44px 8px #6337164c,
+    inset 0 0 124px 16px #8650222c;
+}
+body.governance-mode #detailPanel.office-atlas.charter-panel:not(.building-detail) {
+  --px-age-folds:
+    linear-gradient(90deg,
+      #0000 0, #0000 calc(31% - 14px),
+      #7d4a1e0f calc(31% - 2px), #5b32141e 31%, #fff5d826 calc(31% + 2px), #0000 calc(31% + 14px),
+      #0000 100%);
+}
+
+/* Desk interaction prompt inside the governance office matches the aged parchment slip */
+body.governance-mode #officeInteraction:not(.hidden) {
+  background-color: var(--px-parch);
+  background-image:
+    radial-gradient(110% 100% at 100% 100%, #6e3f1a30, #0000 62%),
+    radial-gradient(100% 100% at 0% 0%, #8a532322, #0000 58%),
+    url('assets/ui/parchment/grain.png'),
+    linear-gradient(155deg, #ecdab0, #e0c68e);
+  background-size: 100% 100%, 100% 100%, 188px 164px, 100% 100%;
+  box-shadow:
+    inset 0 0 0 1px var(--px-gold),
+    inset 0 0 16px #6b3d193a,
+    3px 3px 0 var(--px-wood-dark);
+}
+
+@media (max-width: 700px) {
+  #detailPanel:is(body:not(.governance-mode) .atlas-panel, .charter-panel, .office-atlas),
+  #detailPanel:is(body:not(.governance-mode) .atlas-panel, .charter-panel, .office-atlas):is(.charter-panel, .policy-workbench) {
+    --px-age-c: 112px;
+    --px-age-et: 24px;
+    --px-age-eb: 28px;
+    --px-age-el: 22px;
+    --px-age-er: 24px;
+    --px-age-folds: linear-gradient(#0000, #0000);
+    box-shadow:
+      inset 0 0 0 2px var(--px-gold),
+      inset 0 0 0 4px var(--px-wood-dark),
+      inset 0 0 0 5px #5a321434,
+      inset 0 0 18px 2px #6b3d193a,
+      inset 0 0 44px 4px #8c55231e,
+      0 0 0 2px var(--px-wood-dark),
+      0 0 0 4px var(--px-gold),
+      0 0 0 6px var(--px-wood-dark),
+      6px 6px 0 4px #0007;
+  }
+  body.governance-mode #detailPanel.office-atlas:not(.building-detail),
+  body.governance-mode #detailPanel.office-atlas.charter-panel:not(.building-detail) {
+    --px-age-c: 112px;
+    --px-age-et: 24px;
+    --px-age-eb: 28px;
+    --px-age-el: 22px;
+    --px-age-er: 24px;
+    --px-age-folds: linear-gradient(#0000, #0000);
+    box-shadow:
+      inset 0 0 0 2px var(--px-gold),
+      inset 0 0 0 4px var(--px-wood-dark),
+      inset 0 0 22px 3px #63371640,
+      inset 0 0 56px 6px #86502222;
+  }
+}

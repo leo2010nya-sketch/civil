@@ -1,1 +1,32 @@
-import{connectPage}from './browser-check.mjs';import assert from'node:assert/strict';const p=await connectPage({port:9337,url:'file:///Users/shiruixing/Desktop/csp/civil/index.html',timeout:60000});try{await p.reload();await new Promise(r=>setTimeout(r,900));p.errors.length=0;await p.viewport(1440,1000);await p.evaluate(`CivilApp.startNew(48271,'市政大厅','governance');for(let i=0;i<10&&CivilApp.state.events.length;i++)document.getElementById('ackEvent')?.click()`);const before=await p.evaluate('CivilApp.state.governance.residence.x');await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'d',code:'KeyD'});await new Promise(r=>setTimeout(r,500));await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'d',code:'KeyD'});assert.ok(await p.evaluate(`CivilApp.state.governance.residence.x>${before}`));const rect=await p.evaluate(`(()=>{const r=document.getElementById('residence').getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}})()`);assert.deepEqual(rect,{x:0,y:0,w:1440,h:1000});await p.screenshot('artifacts/office-25d-desktop.png');await p.evaluate(`document.querySelector('[data-station="policy"]').click()`);await new Promise(r=>setTimeout(r,2800));assert.ok(await p.evaluate(`!document.getElementById('detailPanel').classList.contains('hidden')`));const x=await p.evaluate('CivilApp.state.governance.residence.x');await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'a',code:'KeyA'});await new Promise(r=>setTimeout(r,200));await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'a',code:'KeyA'});assert.equal(await p.evaluate('CivilApp.state.governance.residence.x'),x);await p.evaluate('CivilApp.closePanel();CivilResidence.show(true)');await p.viewport(390,844);await p.screenshot('artifacts/office-25d-mobile.png');assert.equal(await p.evaluate('document.documentElement.scrollWidth<=innerWidth'),true);assert.equal(p.errors.length,0,JSON.stringify(p.errors));console.log('Fullscreen, WASD movement, furniture use, panel input isolation and mobile passed');}finally{p.close();}
+import{connectPage}from './browser-check.mjs';import assert from'node:assert/strict';
+const p=await connectPage({port:9337,url:'file:///Users/shiruixing/Desktop/csp/civil/index.html',timeout:60000});
+try{
+ await p.reload();await new Promise(r=>setTimeout(r,900));p.errors.length=0;await p.viewport(1440,1000);await p.send('Page.bringToFront');
+ await p.evaluate(`CivilApp.startNew(48271,'市政大厅','governance');for(let i=0;i<10&&CivilApp.state.events.length;i++)document.getElementById('ackEvent')?.click()`);
+ const before=await p.evaluate('CivilApp.state.governance.residence.x');
+ await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'d',code:'KeyD',windowsVirtualKeyCode:68,nativeVirtualKeyCode:68});
+ await new Promise(r=>setTimeout(r,500));
+ await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'d',code:'KeyD',windowsVirtualKeyCode:68,nativeVirtualKeyCode:68});
+ assert.ok(await p.evaluate(`CivilApp.state.governance.residence.x>${before}`));
+ const rect=await p.evaluate(`(()=>{const r=document.getElementById('residence').getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height}})()`);
+ assert.deepEqual(rect,{x:0,y:0,w:1440,h:1000});
+ const hall=await p.evaluate(`(()=>{const s=document.querySelector('.office-stage'),cs=getComputedStyle(s),r=s.getBoundingClientRect();return {bg:cs.backgroundImage.includes('office-hall.png'),w:Math.round(r.width),h:Math.round(r.height),canvas:document.querySelector('.office-pixel-canvas').width,stations:document.querySelectorAll('.office-stage>.office-station').length}})()`);
+ assert.ok(hall.bg&&hall.w>1000&&hall.h>600);assert.equal(hall.canvas,912);assert.equal(hall.stations,8);
+ await p.screenshot('artifacts/office-25d-desktop.png');
+ await p.evaluate(`document.querySelector('[data-station="policy"]').click()`);
+ await new Promise(r=>setTimeout(r,3200));
+ assert.equal(await p.evaluate(`document.querySelector('#officeInteraction button')?.textContent.includes('拟写政策')`),true);
+ await p.evaluate(`document.getElementById('officeUse').click()`);
+ assert.ok(await p.evaluate(`!document.getElementById('detailPanel').classList.contains('hidden')`));
+ const x=await p.evaluate('CivilApp.state.governance.residence.x');
+ await p.send('Input.dispatchKeyEvent',{type:'keyDown',key:'a',code:'KeyA',windowsVirtualKeyCode:65,nativeVirtualKeyCode:65});
+ await new Promise(r=>setTimeout(r,200));
+ await p.send('Input.dispatchKeyEvent',{type:'keyUp',key:'a',code:'KeyA',windowsVirtualKeyCode:65,nativeVirtualKeyCode:65});
+ assert.equal(await p.evaluate('CivilApp.state.governance.residence.x'),x);
+ await p.evaluate('CivilApp.closePanel();CivilResidence.show(true)');
+ await p.viewport(390,844);
+ await p.screenshot('artifacts/office-25d-mobile.png');
+ assert.equal(await p.evaluate('document.documentElement.scrollWidth<=innerWidth'),true);
+ assert.equal(p.errors.length,0,JSON.stringify(p.errors));
+ console.log('Illustrated hall, WASD movement, furniture walk-and-use, panel input isolation and mobile passed');
+}finally{p.close();}
