@@ -43,7 +43,7 @@
       if(mineral){const deposit=M().site(s,mineral,p.x,p.y);if(!deposit||M().remaining(s,deposit)<=0)continue;}
       if(d.id==='lumber'&&E().forestRemaining(s,p.x,p.y)<12)continue;
       if(all.some(b=>E().buildingsOverlap({type:d.id,...p,size:1},b))||[s,...s.neighbors].some(n=>n.urbanism?.jobs?.some(j=>j.phase==='demolition'&&E().buildingsOverlap({type:d.id,...p,size:1},{type:j.type,size:j.size,...j.position}))))continue;
-      if(E().buildingTerrain(s,{type:d.id,...p,size:1}).ok)return p;
+      const site=E().buildingTerrain(s,{type:d.id,...p,size:1});if(site.ok)return {...p,...(site.waterDir?{waterDir:site.waterDir,flipX:site.flipX,waterAngle:site.waterAngle||0}:{})};
     }return null;
   }
   function build(s,n,c,type){
@@ -54,6 +54,10 @@
     if(Object.entries(cost).some(([k,v])=>(n.resources[k]||0)<v))return false;
     for(const[k,v]of Object.entries(cost))n.resources[k]-=v;
     c.assets.push({id:`foreign-${n.id}-${++n.development.serial}`,type,size:1,...p,settlementId:c.id,automatic:true,status:'building',progress:0,started:s.elapsed,years:d.years*(sample(s,p).buildCost||1),cost});
+    // Match the map's visibility threshold, which excludes the feathered fog edge.
+    if(!s.explored.some(area=>Math.hypot(p.x-area.x,p.y-area.y)<area.radius*.90)){
+      s.explored.push({x:p.x,y:p.y,radius:120});
+    }
     c.assetVersion=(c.assetVersion||0)+1;return true;
   }
   function plan(s,n){
@@ -113,25 +117,25 @@
       for(const[k,v]of Object.entries(def.input||{}))use(k,v*factor);
       for(const[k,v]of Object.entries(def.output))add(k,mine?M().take(s,b,v*factor,true):v*factor);
     }
-    const need=n.population*.3*dt,paid=use('food',need),satisfaction=need?paid/need:1;
+    const need=n.population*E().foodPerResident*dt,paid=use('food',need),satisfaction=need?paid/need:1;
     for(const[k,rate]of [['tools',n.population*.0003],['cloth',n.population*.0006],['medicine',n.population*.00008],['coal',finished.filter(b=>b.type==='factory').reduce((v,b)=>v+2*(b.size||1),0)]])use(k,rate*dt);
     let supply=1;const active=!!war||interstate;
     for(const[k,rate]of [['food',soldiers*(active?.55:.17)],['iron',soldiers*(active?.035:.012)],['wood',soldiers*(active?.12:.025)],['treasury',n.currency?soldiers*(active?.35:.1)*root.CivilStatecraft.currencyShare(n):0]])if(rate>0){let amount=use(k,rate*dt);if(k==='iron')amount+=use('copper',Math.max(0,rate*dt-amount));supply=Math.min(supply,k==='treasury'?1-root.CivilStatecraft.currencyShare(n)+root.CivilStatecraft.currencyShare(n)*amount/(rate*dt):amount/(rate*dt));}
     if(war){war.enemySupply=supply;war.enemySoldiers=Math.min(war.enemySoldiers,n.population);if(supply<.5)war.enemySoldiers=Math.max(0,war.enemySoldiers*(1-.1*dt));}
     const old=n.population;if(war)war.enemySoldiers=Math.min(war.enemySoldiers,n.population);
     for(const c of n.cities){
-      const foodFactor=n.resources.food>n.population*.4?1:.2;
+      const foodFactor=n.resources.food>n.population*E().foodPerResident?1:.2;
       c.population=Math.max(0,c.population+E().populationChange(c.population,housing(c),satisfaction,foodFactor,dt,0,pace));
     }
     bounds(s,n,dt,pace);
     const previousEconomy=n.economy,target=d.initialEconomy*n.population/Math.max(1,d.initialPopulation)*(1+Math.min(.5,n.technology/1000))*E().technologySummary(n).gdp*work*satisfaction*(n.strategy&&root.CivilStatecraft.currencyShare(n)>=.6?Math.max(.8,Math.min(1.1,1+(n.strategy.credit-.35)*.12-(n.strategy.interest-.04)*.5)):1);
     n.economy=Math.max(0,n.economy+(target-n.economy)*(1-Math.exp(-dt/5)));
     if(n.currency)n.resources.treasury=Math.min(9999999,n.resources.treasury+(market+n.population*(n.taxRate||0)*.1)*root.CivilStatecraft.currencyShare(n)*work*satisfaction*dt);
-    n.technology=Math.max(0,n.technology+Math.min(knowledge,n.growth.technology)*dt*pace*satisfaction);
+    n.technology=Math.max(0,n.technology+Math.min(knowledge,n.growth.technology)*E().knowledgeGainFactor*dt*pace*satisfaction);
     n.industrialized=n.cities.some(c=>c.population>=10000)&&finished.some(b=>b.type==='factory');
     if(!n.currency&&n.technology>=35&&n.cities.some(c=>c.population>=180)&&finished.some(b=>b.type==='market')){n.currency=true;n.currencyTransition={adopted:true,transition:true,coverage:0,effectiveYears:0};}root.CivilStatecraft.currencyTick(n,dt);
 
-    for(const b of buildings.filter(b=>b.status==='building')){b.progress=Math.min(100,b.progress+dt/Math.max(.1,b.years)*100*(1-root.CivilEconomy.distress(n)*.6)*(b.automatic===false?1:E().automaticConstruction.speed)*work*satisfaction);if(b.progress>=100){b.status='complete';const c=n.cities.find(c=>c.id===b.settlementId);if(c)c.assetVersion=(c.assetVersion||0)+1;}}
+    for(const b of buildings.filter(b=>b.status==='building')){b.progress=Math.min(100,b.progress+dt/(Math.max(.1,b.years)*E().constructionTimeFactor(n.technology))*100*(1-root.CivilEconomy.distress(n)*.6)*(b.automatic===false?1:E().automaticConstruction.speed)*work*satisfaction);if(b.progress>=100){b.status='complete';const c=n.cities.find(c=>c.id===b.settlementId);if(c)c.assetVersion=(c.assetVersion||0)+1;}}
     for(const r of L().resources){const excess=Math.max(0,n.resources[r.id]-capacities[r.id]);if(excess){n.resources[r.id]-=excess;n.storage.lost[r.id]=(n.storage.lost[r.id]||0)+excess;}n.production[r.id]=gross[r.id]||0;}
     n.foodStock=n.resources.food;
     E().demolitionTick(s,n,dt);

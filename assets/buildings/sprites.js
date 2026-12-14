@@ -685,4 +685,4 @@ CivilBuildingAtlas.register({
   "adobe:industrial:tropical": [684,468,38,35,-16,-16],
   "adobe:industrial:cold": [684,468,38,35,-16,-16],
   "civicHall": [724,468,54,68,-23,-40]
-});
+}, 4);

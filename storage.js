@@ -22,6 +22,22 @@
       catch(_){return {slots:[],issues:['存档读取异常，原始数据未删除。可导出原始数据或导入备份恢复。'],blocked:true};}
     }
   }
+  let nameIndex;
+  function placeNames(){
+    if(!nameIndex){
+      nameIndex=new Set();
+      for(const {state} of read().slots){
+        nameIndex.add(state.name);
+        for(const c of state.settlements)nameIndex.add(c.name);
+        for(const n of state.neighbors||[]){
+          nameIndex.add(n.name);
+          for(const c of n.cities||[])nameIndex.add(c.name);
+        }
+      }
+    }
+    return nameIndex;
+  }
+  root.addEventListener?.('storage',e=>{if(!e.key||e.key===KEY)nameIndex=null;});
   function writeSlot(slot,storage=root.localStorage){
     const raw=storage.getItem(KEY),all=raw===null?[]:decode(raw);
     const next=[slot,...all.filter(s=>(s?.id||s?.state?.id)!==slot.id)];
@@ -29,6 +45,7 @@
     storage.setItem(KEY,JSON.stringify(next));return read(storage);
   }
   function checkpoint(raw,storage){
+    nameIndex=null;
     if(raw===null)return;
     // Retain one original archive and one previous successful write. Failure aborts the write.
     if(storage.getItem(ARCHIVE)===null)storage.setItem(ARCHIVE,raw);
@@ -44,5 +61,5 @@
   }
   function restore(storage=root.localStorage){const raw=storage.getItem(BACKUP);if(!raw)throw Error('没有可用的本地备份。');return importText(raw,storage);}
   function exportText(storage=root.localStorage){return storage.getItem(KEY)||'[]';}
-  root.CivilStorage={KEY,BACKUP,ARCHIVE,read,writeSlot,remove,importText,restore,exportText,readable};
+  root.CivilStorage={KEY,BACKUP,ARCHIVE,read,writeSlot,remove,importText,restore,exportText,readable,placeNames};
 })(typeof window!=='undefined'?window:globalThis);

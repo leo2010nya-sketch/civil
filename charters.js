@@ -9,7 +9,7 @@
   const domains=[
     {id:'admin',name:'行政',note:'官僚、户籍与地方治理'},
     {id:'land',name:'土地',note:'地权、授田与农业组织'},
-    {id:'fiscal',name:'财政',note:'赋役、仓储与国家收入'},
+    {id:'fiscal',name:'赋税与仓储',note:'赋役、仓储与国家收入'},
     {id:'trade',name:'贸易',note:'关税、商约与口岸'},
     {id:'finance',name:'货币金融',note:'信用、利率与币制'},
     {id:'industry',name:'产业',note:'工场、补贴与出口'},
@@ -175,14 +175,14 @@
     s.stability=clamp((s.stability??70)-p.resistance*.15,0,100);
     d.instruments.forEach(i=>applyBinding(s,d,i,values[i.key]));
     c.history.unshift({time:s.elapsed,id,kind:'enact'});c.history.length=Math.min(c.history.length,30);
-    E()?.notify?.(s,'milestone',`颁行${d.name}`,`${d.era}。预计 ${p.years} 年落实，参数可在“制度”中调整。`,{charter:id,dedupe:'charter:'+id+':'+Math.floor(s.elapsed)});
+    E()?.notify?.(s,'milestone',`颁行${d.name}`,`${d.era}。预计 ${+(p.years/speed).toFixed(2)} 年落实，参数可在“制度”中调整。`,{charter:id,dedupe:'charter:'+id+':'+Math.floor(s.elapsed)});
     return {ok:true,message:`${d.name}已颁行，正在落实`,...p};
   }
   function repeal(s,id){
     const c=initialize(s),d=find(id);if(!c.active[id])return {ok:false,message:'这项国策没有施行。'};
     delete c.active[id];s.stability=clamp((s.stability??70)-2,0,100);
     c.history.unshift({time:s.elapsed,id,kind:'repeal'});c.history.length=Math.min(c.history.length,30);
-    E()?.notify?.(s,'news',`废止${d.name}`,'相关机构撤销，既有效果将逐步消退。',{charter:id,dedupe:'charter-repeal:'+id+':'+Math.floor(s.elapsed)});
+    E()?.notify?.(s,'news',`废止${d.name}`,'相关机构撤销，既有效果停止。',{charter:id,dedupe:'charter-repeal:'+id+':'+Math.floor(s.elapsed)});
     return {ok:true,message:`${d.name}已废止`};
   }
   function setInstrument(s,id,key,value){
@@ -211,6 +211,13 @@
     for(const [id,a] of Object.entries(s.charters.active||{})){const d=find(id);if(!d||!access(s,d).ok)continue;for(const [k,v] of Object.entries(effectOf(s,d,a)))if(k in out)out[k]+=v;}
     return out;
   }
+  function effectText(effects){
+    return Object.entries(effects).map(([key,v])=>{
+      const pct=percentKeys.has(key),n=+(v*(pct?100:1)).toFixed(2);
+      const unit=pct?'%':['knowledge','migration','treasury'].includes(key)?'/年':'';
+      return n?(key==='stability'?'信任目标':labels[key]||key)+' '+(n>0?'+':'')+n+unit:'';
+    }).filter(Boolean).join('，')||'当前尚无可量化加成';
+  }
   function tick(s,dt){
     if(!(dt>0))return;const c=initialize(s);
     for(const [id,a] of Object.entries(c.active)){
@@ -220,6 +227,15 @@
       for(const [k,v] of Object.entries(need)){const want=v*dt,have=Math.max(0,s.resources[k]||0),pay=Math.min(have,want);s.resources[k]=have-pay;paid=Math.min(paid,want?pay/want:1);}
       a.funding=clamp((a.funding??1)+(paid-(a.funding??1))*Math.min(1,dt*2),0,1);
       a.lastUpkeep=need;
+      const stage=progress(s,a)>=1?100:progress(s,a)>=.5?50:0;
+      if(stage>(a.reviewed||0)){
+        a.reviewed=stage;
+        const body=effectText(effectOf(s,d,a));
+        const costs=Object.entries(need).map(([key,v])=>(E().resources.find(r=>r.id===key)?.name||({treasury:'国库',food:'粮食',wood:'木材',stone:'石材'})[key]||key)+' '+(+v.toFixed(2))+'/年');
+        E().notify(s,'report',d.name+(stage===100?' · 落实完成':' · 落实过半'),
+          body+'。经费到位 '+Math.round(a.funding*100)+'%'+(costs.length?'，年度需求为'+costs.join('、'):'')+'。',
+          {charter:id,review:true,dedupe:'charter-review:'+id+':'+a.started+':'+stage});
+      }
       const w=weight(s,a);
       for(const n of s.neighbors||[]){
         let drift=0;
@@ -240,5 +256,5 @@
       conflictsWith:rivals(d).map(o=>o.name),upkeepPreview:d.upkeep?d.upkeep(sample,s):{}};
   }
   function managed(s,bind){const c=initialize(s);for(const [id,a] of Object.entries(c.active)){const d=find(id),i=d.instruments.find(i=>i.bind===bind);if(i)return {id,name:d.name,instrument:i.name,value:a.values[i.key]};}return null;}
-  root.CivilCharters={domains,definitions,labels,percentKeys,initialize,capacity,access,preview,enact,repeal,setInstrument,display,bounds,effects,upkeep,tick,view,managed,progress};
+  root.CivilCharters={effectText,domains,definitions,labels,percentKeys,initialize,capacity,access,preview,enact,repeal,setInstrument,display,bounds,effects,upkeep,tick,view,managed,progress};
 })(typeof window!=='undefined'?window:globalThis);

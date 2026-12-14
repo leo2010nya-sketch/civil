@@ -789,3 +789,167 @@ body.governance-mode #officeInteraction:not(.hidden) {
       inset 0 0 56px 6px #86502222;
   }
 }
+
+/* ---- Colour harmony on parchment pages ---- */
+/* Selected / pressed: a warm tan with a wine accent instead of a solid dark wine fill */
+#detailPanel:is(body:not(.governance-mode) .atlas-panel,.charter-panel,.office-atlas) :is(
+  .government-nav button.active,.instrument [data-instrument].active,
+  .choice-row button.active,.size-options button.active,.editor-tabs button.active,.clause-chips button.active),
+#dialog button.active {
+  background: #e4c98f !important;
+  color: var(--px-wine) !important;
+  border-color: var(--px-wine) !important;
+  box-shadow: inset 0 -3px 0 var(--px-wine) !important;
+  font-weight: 600;
+}
+#detailPanel:is(body:not(.governance-mode) .atlas-panel,.charter-panel,.office-atlas) .government-nav button.active {box-shadow: inset 0 -3px 0 var(--px-wine), inset 0 0 0 1px var(--px-wood) !important}
+#detailPanel:is(body:not(.governance-mode) .atlas-panel,.charter-panel,.office-atlas) button:not(:disabled):active,
+#dialog button:not(:disabled):active {filter: brightness(.95); transform: translateY(1px)}
+#dialog .primary-button, #eventPopup #ackEvent {background: #9a3a2c; box-shadow: inset 0 -2px 0 #6e2219}
+#startScreen .start-actions > :is(.continue-button,.new-game-button,.load-button):active {background: #664429}
+
+/* Disabled controls stay readable: muted ink and a dashed edge rather than heavy transparency */
+#detailPanel:is(body:not(.governance-mode) .atlas-panel,.charter-panel,.office-atlas) button:disabled,
+#detailPanel:is(body:not(.governance-mode) .atlas-panel,.charter-panel,.office-atlas) :disabled * {
+  opacity: 1 !important;
+  color: #76593d !important;
+  border-style: dashed !important;
+  background-color: #efe0bb !important;
+  box-shadow: none !important;
+  cursor: not-allowed;
+}
+#detailPanel:is(body:not(.governance-mode) .atlas-panel,.charter-panel,.office-atlas) :disabled * {border: 0 !important; background: none !important}
+
+/* Light-theme leftovers that were meant for the old dark panels */
+#detailPanel:is(body:not(.governance-mode) .atlas-panel,.charter-panel,.office-atlas) {
+  & .policy-drawback {color: #7c4a2a !important}
+  & .development-requirements li {color: var(--px-ink-soft)}
+  & .development-requirements li.met {color: var(--px-moss)}
+  & .unrest-card strong, & .reform-preview-values b {color: var(--px-ink)}
+  & .atlas-chart :is(.atlas-legend, .atlas-legend *, span) {color: var(--px-parch-dark)}
+  & .policy-select[style*="opacity"] {opacity: 1 !important; color: var(--px-ink-soft)}
+  & .policy-select[style*="opacity"] :is(span,small) {color: var(--px-ink-soft)}
+  & .charter-entry.locked {opacity: 1; color: #76593d}
+}
+#detailPanel .editor-tabs button:disabled {color: #76593d !important; opacity: 1 !important}
+#detailPanel:is(.atlas-panel,.charter-panel,.office-atlas) .editor-tabs button:not(.active):not(:disabled) {color: var(--px-ink-soft)}
+
+/* Military ledger and recruitment */
+#dialog,
+#detailPanel[data-office-panel=war],
+.battle-root {
+  --ledger-rule: #987653;
+  --ledger-paper: var(--px-parch-light) url('assets/ui/parchment/grain.png') 0 0 / 188px 164px repeat;
+}
+#dialog {background:var(--ledger-paper)}
+#dialog :is(.metric,.stock-card,#recruitmentForm,.choice-row),
+#detailPanel[data-office-panel=war] :is(.mobilization-options button,.military-costs,.war-objectives,.war-running-cost,.battle-result,.peace-offers button) {
+  border:1px solid var(--ledger-rule);
+  border-radius:0;
+  background:var(--ledger-paper);
+  color:var(--px-ink);
+}
+#dialog .metric b,
+#detailPanel[data-office-panel=war] :is(.war-heading h3,.war-objectives p,.battle-result strong) {color:var(--px-ink)}
+#detailPanel[data-office-panel=war] .battle-won strong {color:var(--px-moss)}
+#detailPanel[data-office-panel=war] :is(.war-objectives,.war-running-cost,.military-costs) {padding:10px 12px}
+#detailPanel[data-office-panel=war] :is(.war-running-cost,.battle-result) {margin-block:10px}
+#detailPanel[data-office-panel=war] .mobilization-options button.active {
+  box-shadow:inset 0 -3px var(--px-wine);
+  border-color:var(--px-wine);
+}
+#detailPanel[data-office-panel=war] .war-start {
+  min-height:46px;
+  margin-top:12px;
+  background:var(--px-wine);
+  border-color:var(--px-wood);
+  color:var(--px-parch-light)!important;
+  box-shadow:inset 0 -2px #5d1e16;
+  font-size:15px;
+  font-weight:700;
+}
+#detailPanel[data-office-panel=war] .war-start:hover {background:#a23a30}
+#dialog .recruitment-stock {display:grid;gap:8px;margin-block:16px}
+#dialog .recruitment-stock .stock-card {margin:0;padding:10px 12px}
+#dialog .recruitment-stock .stock-flows {margin-top:3px}
+#dialog #recruitmentForm .choice-row {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr);
+  align-items:center;
+  margin-block:8px;
+  padding:6px 8px;
+}
+#dialog #recruitmentForm label {margin:0}
+#dialog #recruitmentForm :is(select,input) {min-width:0;min-height:40px;font-size:13px}
+
+.battle-root :is(.battle-roster,.battle-tools,.battle-hud,.br-card,.battle-toast),
+.battle-root :is(.roster-card,.tool-group,.hud-side,.br-stat,.bt-title,.bt-chip,.bt-exit,.bt-terrain button,.roster-grouping select),
+.battle-root :is(.battle-tools,.battle-hud,.br-actions) button {
+  background:var(--ledger-paper);
+  border:1px solid var(--ledger-rule);
+  border-radius:0;
+  color:var(--px-ink);
+}
+.battle-root :is(.tool-group,.hud-side,.bt-title) {padding:5px 8px}
+.battle-root :is(.bt-title strong,.roster-head b,.rc-text b,.hud-label span,.br-card h2,.br-stat b) {color:var(--px-ink)}
+.battle-root :is(.bt-kicker,.roster-head span,.roster-hint,.roster-empty,.rc-text small,.roster-card.single small,.roster-grouping,.tool-label,.br-card p,.br-stat small,.br-kicker) {color:var(--px-ink-soft)}
+.battle-root :is(.roster-head,.roster-hint) {border-color:var(--ledger-rule)}
+.battle-root .hud-side.player .hud-label b {color:#25486a}
+.battle-root .hud-side.enemy .hud-label b {color:var(--px-wine)}
+.battle-root .hud-track {background:#ac926b66}
+.battle-root :is(.battle-tools,.br-actions) button.primary,
+.battle-root .bt-chip.live {background:var(--px-wine);color:var(--px-parch-light);border-color:var(--px-wood)}
+.battle-root :is(.battle-tools,.br-actions) button.primary:hover {background:#a23a30}
+.battle-root .battle-tools [data-act=start] {min-height:40px;font-size:14px;font-weight:700}
+.battle-root :is(.roster-card:hover,.bt-terrain button.active,.bt-terrain button:hover,.bt-exit:hover) {background:#e4c98f;color:var(--px-ink);border-color:var(--px-wood)}
+
+/* City-planning bar: parchment slip in a walnut frame, like the panels */
+#hud .resource .hud-trend {
+  display:block; font: 11px/14px system-ui; font-variant-numeric:tabular-nums;
+  white-space:nowrap; color:#e3dfc8; letter-spacing:0;
+}
+#hud .hud-trend[data-direction=up] {color:#c1e5a2}
+#hud .hud-trend[data-direction=down] {color:#ffd39e}
+#detailPanel .history-plot {margin:14px 0; color:inherit; font-size:13px; font-variant-numeric:tabular-nums}
+#detailPanel .history-plot>div {display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px}
+#detailPanel .history-plot svg {display:block; width:100%; height:auto; padding:0; margin:6px 0; background:none; border:0; color:inherit}
+#detailPanel .history-plot svg text {font:11px system-ui; fill:currentColor; stroke:none}
+#detailPanel .history-plot svg polyline {stroke:currentColor}
+#detailPanel .yield-line, #planningBar .yield-line {display:block; white-space:normal; margin:5px 0; font-size:12px; line-height:1.55; color:inherit}
+#planningBar .yield-line {border-top:1px solid #966d45; padding-top:6px; font-size:13px}
+#planningBar #planningStatus .costs, #planningBar #planningStatus .costs span {color:var(--px-ink)}
+#detailPanel .policy-note, #detailPanel .policy-digest p {
+  font: 13px/1.65 system-ui; margin: 7px 0; color:inherit; letter-spacing:0;
+  font-variant-numeric:tabular-nums; overflow-wrap:anywhere;
+}
+#detailPanel .policy-note {border-left:3px solid var(--px-moss);padding-left:9px}
+#detailPanel .policy-digest article {padding:10px 0; border-top:1px solid #85613b66}
+#detailPanel .policy-digest h4 {margin:0; font-size:15px; overflow-wrap:anywhere}
+#detailPanel .policy-digest time {float:right; font-size:12px; margin-left:8px}
+#detailPanel .policy-digest button {display:flex; align-items:center; gap:5px; font-size:13px; padding:5px 0; text-decoration:underline}
+#detailPanel .policy-digest svg {width:14px;height:14px}
+#planningBar {
+  background: var(--px-parch) repeating-conic-gradient(#0000 0 25%,#7a4a2810 0 50%) 0 0/4px 4px;
+  color: var(--px-ink);
+  border: 4px solid var(--px-wood);
+  border-radius: 0;
+  backdrop-filter: none;
+  box-shadow: inset 0 0 0 2px var(--px-gold), 0 0 0 2px var(--px-wood-dark), 6px 6px 0 2px #0006;
+  & > strong {font: 700 18px/1.2 'Songti SC',STSong,serif; letter-spacing: 4px; color: var(--px-ink); text-shadow: 2px 2px 0 var(--px-parch-dark)}
+  & label, & p {color: var(--px-ink-soft)}
+  & #planningStatus {color: var(--px-ink)}
+  & .planning-controls :is(select,button) {
+    background: var(--px-parch-light);
+    color: var(--px-ink);
+    border: 1px solid var(--px-wood-light);
+    border-radius: 0;
+    box-shadow: inset -2px -2px 0 var(--px-parch-dark);
+    padding: 4px 12px;
+  }
+  & .planning-controls button:not(:disabled):hover {background: #fbf0d2}
+  & .planning-controls button[aria-pressed="true"] {outline: 0; background: #e4c98f; color: var(--px-wine); border-color: var(--px-wine); box-shadow: inset 0 -3px 0 var(--px-wine)}
+  & .planning-controls #planningConfirm {background: #9a3a2c; color: var(--px-parch-light); border-color: var(--px-wood); box-shadow: inset 0 -2px 0 #6e2219}
+  & .planning-controls button:disabled {color: #76593d; background: #efe0bb; border-style: dashed; box-shadow: none; opacity: 1; cursor: not-allowed}
+  & .planning-controls #planningConfirm:disabled {color: #f4e7c4; background: #b58a74; border-style: solid}
+  & :is(button,select):focus-visible {outline: 2px solid var(--px-wine); outline-offset: 2px}
+}

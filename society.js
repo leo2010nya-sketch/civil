@@ -160,7 +160,7 @@
     if (!definition) return { ok: false, message: '当前无法征收这项税。' };
     const value = Number(rate);
     if (!Number.isFinite(value) || value < 0 || value > definition.max) return { ok: false, message: '税率超出可用范围。' };
-    const before=taxQuote(state);
+    const before=taxQuote(state),trustBefore=state.stability;
     const old = root.CivilStatecraft.taxRate(state,id);
     if (Math.abs(state.taxation.rates[id] - value) < .000001) return { ok: true, message: '税率未变。' };
     if(state.taxation.transitions)delete state.taxation.transitions[id];
@@ -173,7 +173,7 @@
     if (church && id === 'land' && !state.taxation.exemptClergy) church.support = clamp(church.support - increase * 30, 0, 100);
     const after=taxQuote(state);
     const delta=after.total-before.total;
-    state.taxation.transitions||={};state.taxation.transitions[id]={from:old,to:value,age:0};
+    state.taxation.transitions||={};state.taxation.transitions[id]={from:old,to:value,age:0,baseline:{tax:before.total,trust:trustBefore}};
     state.taxation.lastChange={id,old,rate:value,revenueDelta:delta,burdenDelta:after.burden-before.burden,time:now(state)};
     return { ok: true, message: `${definition.name} ${(old*100).toFixed(0)}% → ${(value*100).toFixed(0)}% · 预计税收 ${delta>=0?'+':''}${delta.toFixed(1)}/年`, drawback: definition.drawback };
   }

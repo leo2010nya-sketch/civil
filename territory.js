@@ -54,21 +54,44 @@
     if(reason!=='independence')record(s,c.name+'转归'+n.name,'城市、居民、当地设施及对应份额的公共储备已转移。',{x:c.x,y:c.y,nationId:n.id});
     return {ok:true,nationId:n.id,cityId:c.id};
   }
-  function inheritedAssets(s,c,id,founding=false){
+  function inheritedAssets(s,c,id,founding=false,limitPopulation=false){
     const out=[],defs=new Map(E().buildings.map(d=>[d.id,d])),grid=new Map(),cell=96;
     const insert=b=>{const key=Math.floor(b.x/cell)+':'+Math.floor(b.y/cell);if(!grid.has(key))grid.set(key,[]);grid.get(key).push(b);};
     for(const b of [...s.buildings,...(s.neighbors||[]).flatMap(n=>(n.cities||[]).flatMap(c=>c.assets||[])),...[s,...(s.neighbors||[])].flatMap(n=>(n.urbanism?.jobs||[]).filter(j=>j.phase==='demolition').map(j=>({type:j.type,size:j.size,...j.position})))])insert(b);
     const add=(type,size,min,max,index)=>{const d=defs.get(type);for(let i=0;i<180;i++){const a=(i+index*17)*2.399963,r=min+i*17%Math.max(1,max-min),x=c.x+Math.cos(a)*r,y=c.y+Math.sin(a)*r,t=root.CivilTerrain.sample(x,y,s.seed,s.geographyVersion||1);if(x<24||y<24||x>4072||y>4072||t.water)continue;
       const gx=Math.floor(x/cell),gy=Math.floor(y/cell);let blocked=false;
       for(let yy=gy-2;yy<=gy+2&&!blocked;yy++)for(let xx=gx-2;xx<=gx+2;xx++)if(grid.get(xx+':'+yy)?.some(b=>E().buildingsOverlap({type,x,y,size},b))){blocked=true;break;}
-      if(blocked||!E().buildingTerrain(s,{type,x,y,size}).ok)continue;const b={id:'transferred-'+(++s.buildingSerial),type,size,x,y,settlementId:id,status:'complete',progress:100,started:s.year};out.push(b);insert(b);return true;}return false;};
+      const site=E().buildingTerrain(s,{type,x,y,size});if(blocked||!site.ok)continue;const b={id:'transferred-'+(++s.buildingSerial),type,size,x,y,settlementId:id,status:'complete',progress:100,started:s.year,...(site.waterDir?{waterDir:site.waterDir,flipX:site.flipX,waterAngle:site.waterAngle||0}:{})};out.push(b);insert(b);return true;}return false;};
     if(!founding)['council','market','granary','workshop','well','warehouse'].forEach((t,i)=>add(t,1,25,165,i));
-    const homeCount=Math.min(100,Math.ceil(c.population*1.08/210));
-    for(let i=0;i<homeCount;i++)add('townhouse',3,65,325,i);
-    const homes=out.filter(b=>b.type==='townhouse');if(homes.length&&c.population>homes.length*210/1.08)for(const b of homes)b.housingOverride=Math.ceil(c.population*1.08/homes.length);
+    if(!founding&&s.startMode==='city'){
+      const radius=c.radius>=200?[160,128,192,96]:[96,128,160];
+      for(const segment of E().inheritedWall(s,c,[...grid.values()].flat(),radius)){
+        const building={...segment,id:'transferred-'+(++s.buildingSerial),settlementId:id,status:'complete',progress:100,started:s.year};
+        out.push(building);
+        insert(building);
+      }
+    }
+    const targetHousing=Math.ceil(c.population*1.03);
+    const currentHousing=()=>out.reduce((v,b)=>v+(b.housingOverride??(defs.get(b.type)?.housing||0)*(b.size||1)),0);
+    const allowTownhouse=!founding||c.population>=180;
+    let homeIndex=0;
+    const housingRadius=limitPopulation?c.radius:325;
+    if(allowTownhouse){
+      for(let i=0;i<90&&targetHousing-currentHousing()>=210;i++)if(!add('townhouse',3,65,housingRadius,homeIndex++))break;
+      for(let i=0;i<10&&targetHousing-currentHousing()>=70;i++)if(!add('townhouse',1,65,housingRadius,homeIndex++))break;
+    }
+    const hutCap=allowTownhouse?12:100;
+    for(let i=0;i<hutCap&&currentHousing()<targetHousing;i++)if(!add('hut',1,65,housingRadius,homeIndex++))break;
+    const homes=out.filter(b=>b.type==='townhouse'||b.type==='hut');
+    const deficit=targetHousing-currentHousing();
+    if(!limitPopulation&&homes.length&&deficit>0){
+      const extra=Math.ceil(deficit/homes.length);
+      for(const b of homes)b.housingOverride=(b.housingOverride??(defs.get(b.type)?.housing||0)*(b.size||1))+extra;
+    }
     const factor=root.CivilTerrain.sample(c.x,c.y,s.seed,s.geographyVersion||1).foodFactor||1;
     const type=founding?'farm':'estate',output=founding?18:440;
-    const farms=Math.ceil(c.population*.36/(output*factor));
+    const residents=limitPopulation?Math.min(c.population,Math.floor(currentHousing())):c.population;
+    const farms=Math.ceil(residents*((root.CivilEngine?.foodPerResident??.8)-.065)/(output*factor));
     for(let i=0;i<Math.min(60,farms);i++)add(type,2,210,420,i);
     const fields=out.filter(b=>b.type===type);if(!founding&&fields.length&&farms>fields.length)for(const b of fields)b.outputMultiplier=farms/fields.length;
     return out;
@@ -107,7 +130,7 @@
     for(const[k,v]of Object.entries(q.cost))s.resources[k]-=v;n.annexation={started:s.elapsed,years:q.years,cityId:q.cityId,cost:{...q.cost}};return {ok:true,message:'八年单城整合谈判已开始，期间需保持实力与外交条件'};
   }
   function integrateTribe(){return false;}
-  function tariffs(s,n){const t=n.commercialTreaty,active=t?.until>s.elapsed,allied=n.commercialAlliance?.until>s.elapsed;return {foreign:(allied||active&&t.beneficiary==='player')?Math.min(n.tariffRate,.02):n.tariffRate,domestic:(allied||active&&t.beneficiary==='neighbor')?Math.min(root.CivilStatecraft.taxRate(s,'customs'),.02):root.CivilStatecraft.taxRate(s,'customs')};}
+  function tariffs(s,n){const rate=clamp(n.tariffRate+(n.tradeResponse?.offset||0),0,.3),t=n.commercialTreaty,active=t?.until>s.elapsed,allied=n.commercialAlliance?.until>s.elapsed;return {foreign:(allied||active&&t.beneficiary==='player')?Math.min(rate,.02):rate,domestic:(allied||active&&t.beneficiary==='neighbor')?Math.min(root.CivilStatecraft.taxRate(s,'customs'),.02):root.CivilStatecraft.taxRate(s,'customs')};}
   function tick(s){initialize(s);for(const n of [...s.neighbors]){
     if(n.annexation){const q=annexOffer(s,n.id);if(!q.eligible){n.annexation=null;n.annexCooldown=s.elapsed+10;record(s,'与'+n.name+'的兼并谈判中止',q.reasons.join('；')+'。前期组织与谈判支出已经耗用。',{nationId:n.id});}else if(s.elapsed-n.annexation.started>=n.annexation.years){const cityId=n.annexation.cityId||n.cities.at(-1)?.id;n.annexation=null;acquireCities(s,n,[cityId],'长期单城整合谈判完成');if(n.assimilation){n.assimilation.progress=0;n.assimilation.cityId=n.cities.at(-1)?.id;}n.annexCooldown=s.elapsed+12;}}
     if(!s.neighbors.includes(n))continue;

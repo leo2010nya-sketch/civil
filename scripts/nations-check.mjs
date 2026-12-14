@@ -8,7 +8,18 @@ const copy=v=>JSON.parse(JSON.stringify(v)),near=(a,b)=>assert.ok(Math.abs(a-b)<
 let passed=0;function check(name,fn){fn();passed++;console.log('✓ '+name);}
 const nationBaseline=E.create(48271,'共同规则','city');
 function city(){const s=E.initialize(copy(nationBaseline));for(const n of s.neighbors)n.development.autoBuild=false;return s;}
-function small(){const s=city(),n=s.neighbors[0];s.neighbors=[n];n.cities=[n.cities[0]];const c=n.cities[0];n.population=c.population=100;c.share=1;c.assets=[{id:'test-home',type:'townhouse',size:3,status:'complete',settlementId:c.id,x:c.x,y:c.y}];n.resources=Object.fromEntries([...L.resources.map(r=>[r.id,0]),['treasury',1000]]);n.resources.food=1000;n.resources.wood=1000;n.resources.stone=1000;n.taxRate=0;n.development.initialPopulation=100;n.development.initialEconomy=100;return {s,n,c};}
+function small(){const s=city(),n=s.neighbors[0];s.neighbors=[n];n.cities=[n.cities[0]];const c=n.cities[0];n.population=c.population=100;c.share=1;c.assets=[{id:'test-home',type:'townhouse',size:3,status:'complete',settlementId:c.id,x:c.x,y:c.y}];n.resources=Object.fromEntries([...L.resources.map(r=>[r.id,0]),['treasury',1000]]);n.resources.food=1000;n.resources.wood=1000;n.resources.stone=1000;for(const key of ['food','wood','stone'])n.storage.base[key]=Math.max(n.storage.base[key]||0,n.resources[key]+1000);n.taxRate=0;n.development.initialPopulation=100;n.development.initialEconomy=100;return {s,n,c};}
+check('inherited foreign populations fit completed housing in each town',()=>{
+ for(const n of nationBaseline.neighbors){
+  assert.ok(n.population>0);
+  near(n.population,n.cities.reduce((sum,c)=>sum+c.population,0));
+  for(const c of n.cities){
+   assert.ok(c.population<=N.housing(c));
+   assert.ok(c.assets.every(b=>b.housingOverride==null));
+   near(c.share,c.population/n.population);
+  }
+ }
+});
 check('legacy migration preserves population stocks and existing foreign building identities',()=>{
  const s=city(),n=s.neighbors[0],stock=copy(n.resources),population=n.population,ids=n.cities.flatMap(c=>c.assets.map(b=>b.id));delete n.development;delete n.storage;E.initialize(s);near(n.population,population);assert.deepEqual(copy(n.resources),stock);assert.deepEqual(n.cities.flatMap(c=>c.assets.map(b=>b.id)),ids);assert.ok(n.cities.every(c=>N.housing(c)>=c.population));
 });

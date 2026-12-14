@@ -3,7 +3,9 @@ import {connectPage} from './browser-check.mjs';
 const p=await connectPage({port:9335,url:'file:///Users/shiruixing/Desktop/csp/civil/index.html',timeout:60000});
 try{
  await p.send('Network.enable');await p.send('Network.setCacheDisabled',{cacheDisabled:true});await p.send('Page.navigate',{url:'file:///Users/shiruixing/Desktop/csp/civil/index.html?panels=20261125'});await new Promise(r=>setTimeout(r,700));p.errors.length=0;await p.viewport(1440,1000);
- await p.evaluate(`document.getElementById('newGameButton').click();document.getElementById('worldSeed').value='48271';document.getElementById('newGameForm').requestSubmit();document.getElementById('ackEvent')?.click();document.querySelector('[data-panel="policy"]').click();document.getElementById('workspaceNew').click()`);
+ await p.evaluate(`document.getElementById('newGameButton').click();document.getElementById('worldSeed').value='48271';document.getElementById('newGameForm').requestSubmit()`);
+ await p.waitForWorldEntry();
+ await p.evaluate(`document.getElementById('ackEvent')?.click();document.querySelector('[data-panel="policy"]').click();document.getElementById('workspaceNew').click()`);
  assert.equal(await p.evaluate(`!!document.querySelector('.policy-layout')`),true);
  await p.evaluate(`document.getElementById('proposalName').value='面板测试储粮';document.getElementById('proposalName').dispatchEvent(new Event('input'));document.querySelector('[data-clause="reserve"]').click();`);
  assert.equal(await p.evaluate(`document.querySelectorAll('[data-workspace-tab]').length`),2);

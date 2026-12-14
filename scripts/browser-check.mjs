@@ -124,6 +124,16 @@ export async function connectPage(options = {}) {
     send,
     evaluate,
     waitForReady,
+    waitForWorldEntry() {
+      return evaluate(`new Promise(resolve => {
+        const entry = document.getElementById('worldEntry');
+        if (!entry || entry.classList.contains('hidden')) return resolve(true);
+        const observer = new MutationObserver(() => {
+          if (entry.classList.contains('hidden')) { observer.disconnect(); resolve(true); }
+        });
+        observer.observe(entry, {attributes: true, attributeFilter: ['class']});
+      })`);
+    },
     async viewport(width, height) {
       if (![width, height].every((value) => Number.isInteger(value) && value >= 200 && value <= 10000)) {
         throw new Error('Viewport width and height must be integers from 200 to 10000.');

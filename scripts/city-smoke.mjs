@@ -16,7 +16,7 @@ try{
  await click('[data-start-mode="city"]');
  await check('city mode previews its population and neighbors',`document.getElementById('startFacts').textContent.includes('2–5 座城市')&&document.getElementById('startFacts').textContent.includes('2–5 个邻国')`);
  await b.screenshot('artifacts/v31-01-mode.png');
- await ev(`document.getElementById('worldName').value='溪城';document.getElementById('worldSeed').value='48271';document.getElementById('newGameForm').requestSubmit();true`);await clear();await delay(400);
+ await ev(`document.getElementById('worldName').value='溪城';document.getElementById('worldSeed').value='48271';document.getElementById('newGameForm').requestSubmit();true`);await b.waitForWorldEntry();await clear();await delay(400);
  await check('city starts with real buildings and two surrounding countries',`CivilApp.state.startMode==='city'&&CivilApp.state.population>=4800&&CivilApp.state.neighbors.length>=2&&CivilApp.state.settlements.length>=2&&CivilApp.state.nobles.influence>0&&CivilApp.state.buildings.every(b=>b.type!=='hut')`);
  await check('inheritance starts with currency and an active fiscal HUD',`CivilEngine.hasCurrency(CivilApp.state)&&!document.querySelector('[data-stat="treasury"]').classList.contains('hidden')&&CivilApp.state.resources.treasury>0`);
  await b.screenshot('artifacts/v31-02-city.png');
@@ -53,7 +53,7 @@ try{
  await check('exploration queue and map show progress while land remains unknown',`CivilApp.state.expeditions[0].progress>0&&CivilApp.state.expeditions[0].progress<100&&document.querySelector('.expedition-card')&&!CivilEngine.isExplored(CivilApp.state,${frontier.x},${frontier.y})`);
  await b.screenshot('artifacts/v31-05-exploration.png');
  await ev('CivilApp.save(true);true');const snapshot=await ev('({id:CivilApp.state.id,expeditions:CivilApp.state.expeditions,currency:CivilApp.state.currency,neighbors:CivilApp.state.neighbors})');
- await b.reload();await click('#continueButton');await delay(350);
+ await b.reload();await click('#continueButton');await b.waitForWorldEntry();await delay(350);
  assert.deepEqual(await ev('({id:CivilApp.state.id,expeditions:CivilApp.state.expeditions,currency:CivilApp.state.currency,neighbors:CivilApp.state.neighbors})'),snapshot);checks.push('save reload retains currency diplomacy and expedition progress');
  await ev('CivilApp.tick(10);true');await clear();
  await check('arrival reveals the destination and removes the active mission',`CivilApp.state.expeditions.length===0&&CivilEngine.isExplored(CivilApp.state,${frontier.x},${frontier.y})`);

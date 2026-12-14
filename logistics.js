@@ -5,7 +5,7 @@
     {id:'food',name:'粮食',icon:'food',price:1,base:600},
     {id:'wood',name:'木材',icon:'wood',price:2,base:400},
     {id:'stone',name:'石材',icon:'stone',price:3,base:300},
-    {id:'clay',name:'黏土',icon:'stone',price:1.5,base:250,building:'claypit'},
+    {id:'clay',name:'黏土',icon:'clay',price:1.5,base:250,building:'claypit'},
     {id:'iron',name:'铁料',icon:'build',price:6,base:200,building:'ironmine'},
     {id:'coal',name:'煤炭',icon:'industry',price:3,base:200,building:'coalmine'},
     {id:'copper',name:'铜料',icon:'build',price:5,base:160,building:'coppermine'},
@@ -15,7 +15,7 @@
     {id:'medicine',name:'药材',icon:'health',price:12,base:100,building:'apothecary'}
   ];
   const buildings=[
-    {id:'claypit',name:'取土场',icon:'stone',cost:{wood:16,food:8},years:1.5,requiredPopulation:36,output:{clay:8},footprint:24,small:true},
+    {id:'claypit',name:'取土场',icon:'clay',cost:{wood:16,food:8},years:1.5,requiredPopulation:36,output:{clay:8},footprint:24,small:true},
     {id:'ironmine',name:'铁矿场',icon:'forge',cost:{wood:100,stone:65},years:6,requiredKnowledge:25,requiredBuildings:['quarry','workshop'],output:{iron:5},footprint:30},
     {id:'coalmine',name:'煤矿',icon:'industry',cost:{wood:130,stone:80},years:7,requiredKnowledge:80,requiredBuildings:['quarry','forge'],output:{coal:8},footprint:30},
     {id:'coppermine',name:'铜矿场',icon:'forge',cost:{wood:80,stone:45},years:5,requiredKnowledge:18,requiredBuildings:['quarry','workshop'],output:{copper:4},footprint:30},
@@ -45,10 +45,22 @@
     }
   }
   function capacity(s,key){return (s.storage?.base?.[key]||resources.find(r=>r.id===key)?.base||0)+count(s,'storehouse')*350+count(s,'warehouse')*1500+(key==='food'?count(s,'granary')*2000:0);}
-  function availableResources(s){return resources.filter(r=>!r.building||(s.resources[r.id]||0)>0||hooks.available?.(s,buildings.find(d=>d.id===r.building))?.ok);}
+  function clothDemand(s) {
+    const active = s.cityFounded || s.startMode === 'governance' || s.storage?.last?.clothSupply != null
+      || (s.resources.cloth || 0) > 0 || hooks.available?.(s, buildings.find(d => d.id === 'weaving'))?.ok;
+    return active ? s.population * .01 : 0;
+  }
+  function clothTrustPenalty(s) {
+    const demand = clothDemand(s);
+    if (!demand) return 0;
+    const coverage = s.storage?.last?.clothSupply ?? clamp(s.resources.cloth / (demand * .25), 0, 1);
+    return 30 * (1 - coverage);
+  }
+  function availableResources(s){return resources.filter(r=>!r.building||(s.resources[r.id]||0)>0||(r.id==='cloth'&&clothDemand(s)>0)||hooks.available?.(s,buildings.find(d=>d.id===r.building))?.ok);}
   function fit(s){for(const r of resources){const extra=Math.max(0,s.resources[r.id]-capacity(s,r.id));if(extra){s.resources[r.id]-=extra;s.storage.lost[r.id]=(s.storage.lost[r.id]||0)+extra;}}}
   function tick(s,dt){
-    initialize(s);const gross={},used={};
+    initialize(s);const gross={},used={},toolProduction={};
+    const clothNeed=clothDemand(s)*dt;
     const workforce=Math.max(0,s.population*.54-(s.warfare?.soldiers||0)-s.buildings.filter(b=>b.status==='building').length*2);
     const labor=clamp(workforce/Math.max(12,s.population*.54,s.buildings.length*2),0,1);
     for(const b of s.buildings){
@@ -58,15 +70,27 @@
       for(const [key,rate] of Object.entries(d.input||{}))factor=Math.min(factor,s.resources[key]/rate);
       for(const [key,rate] of Object.entries(d.output))factor=Math.min(factor,Math.max(0,capacity(s,key)-s.resources[key])/rate);
       for(const [key,rate] of Object.entries(d.input||{})){const v=rate*factor;s.resources[key]-=v;used[key]=(used[key]||0)+v/dt;}
-      for(const [key,rate] of Object.entries(d.output)){const v=mining?root.CivilMinerals.take(s,b,rate*factor):rate*factor;s.resources[key]+=v;gross[key]=(gross[key]||0)+v/dt;}
+      for(const [key,rate] of Object.entries(d.output)){
+        const v=mining?root.CivilMinerals.take(s,b,rate*factor):rate*factor;
+        s.resources[key]+=v;gross[key]=(gross[key]||0)+v/dt;
+        if(key==='tools'&&v>0){
+          const material=b.type==='bronzesmith'?'copper':'iron';
+          toolProduction[material]=(toolProduction[material]||0)+v/dt;
+          root.CivilWarfare?.produceWeapons(s,material,v);
+        }
+      }
     }
     // Supplies have actual uses rather than being display-only inventory.
-    for(const [key,rate] of [['tools',s.population*.0003],['cloth',s.population*.0006],['medicine',s.population*.00008],['coal',count(s,'factory')*2+count(s,'steamplant')*4]]){
+    const clothPaid = Math.min(s.resources.cloth, clothNeed);
+    s.resources.cloth -= clothPaid;
+    if (clothNeed) used.cloth = (used.cloth || 0) + clothPaid / dt;
+    for(const [key,rate] of [['tools',s.population*.0003],['medicine',s.population*.00008],['coal',count(s,'factory')*2+count(s,'steamplant')*4]]){
       const paid=Math.min(s.resources[key],rate*dt);s.resources[key]-=paid;used[key]=(used[key]||0)+paid/dt;
     }
-    s.storage.last={gross,used,time:s.elapsed};fit(s);
+    const clothSupply=clothNeed ? clothPaid / clothNeed : undefined;
+    s.storage.last={gross,used,clothSupply,toolProduction,time:s.elapsed};fit(s);
   }
-  function summary(s){initialize(s);const trade=foreignSummary(s);return {lines:availableResources(s).map(r=>({...r,stock:s.resources[r.id],capacity:capacity(s,r.id),production:s.storage.last.gross?.[r.id]||0,consumption:s.storage.last.used?.[r.id]||0,trade:trade[r.id+'Rate']||0,lost:s.storage.lost[r.id]||0})),warehouses:count(s,'warehouse'),depots:count(s,'storehouse')};}
+  function summary(s){initialize(s);const trade=foreignSummary(s);return {lines:availableResources(s).map(r=>({...r,stock:s.resources[r.id],capacity:capacity(s,r.id),production:s.storage.last.gross?.[r.id]||0,consumption:r.id==='cloth'?Math.max(clothDemand(s),s.storage.last.used?.cloth||0):s.storage.last.used?.[r.id]||0,trade:trade[r.id+'Rate']||0,lost:s.storage.lost[r.id]||0})),warehouses:count(s,'warehouse'),depots:count(s,'storehouse')};}
   const monetaryTrade=(s,n)=>currency(s)&&root.CivilStatecraft.currencyShare(n)>=.6;
   function configureTrade(s,id,plan){
     initialize(s);const n=s.neighbors.find(n=>n.id===id);if(!n)return {ok:false,message:'尚未接触这个国家。'};
@@ -131,5 +155,5 @@
     n.foodStock=n.resources.food;
   }
   function foreignTick(s,dt,{development=true}={}){initialize(s);if(development){if(root.CivilNations)root.CivilNations.advance(s,dt);else for(const n of s.neighbors)grow(s,n,dt);}for(const n of s.neighbors)trade(s,n,dt);}
-  root.CivilLogistics={monetaryTrade,resources,buildings,initialize,tick,summary,capacity,fit,configureTrade,foreignSummary,foreignTick,configure(h){hooks=h;}};
+  root.CivilLogistics={monetaryTrade,resources,buildings,initialize,tick,summary,capacity,clothDemand,clothTrustPenalty,fit,configureTrade,foreignSummary,foreignTick,configure(h){hooks=h;}};
 })(typeof window!=='undefined'?window:globalThis);

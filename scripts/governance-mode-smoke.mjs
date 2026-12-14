@@ -5,7 +5,7 @@ try{
  await page.reload();
  await page.evaluate(`document.getElementById('newGameButton').click()`);
  assert.equal(await page.evaluate(`!!document.querySelector('[data-start-mode="governance"]')`),true);
- await page.evaluate(`document.querySelector('[data-start-mode="governance"]').click();document.getElementById('worldSeed').value='48271';document.getElementById('newGameForm').requestSubmit()`);
+ await page.evaluate(`document.querySelector('[data-start-mode="governance"]').click();document.getElementById('worldSeed').value='48271';document.getElementById('newGameForm').requestSubmit()`);await page.waitForWorldEntry();
  assert.equal(await page.evaluate(`document.getElementById('startScreen').classList.contains('hidden')`),true);
  assert.equal(await page.evaluate(`document.querySelector('[data-panel="build"]').classList.contains('hidden')`),true);
  await page.evaluate(`document.querySelectorAll('#ackEvent').forEach(b=>b.click());document.getElementById('ackEvent')?.click();document.getElementById('cabinetButton').click()`);

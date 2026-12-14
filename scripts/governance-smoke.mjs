@@ -10,7 +10,7 @@ try{
  await reset(null);await b.viewport(1440,900);await b.send('Emulation.setFocusEmulationEnabled',{enabled:true});
  await click('#newGameButton');await click('[data-start-mode="city"]');
  await check('inheritance preview describes variable city and country counts',`document.getElementById('startFacts').textContent.includes('2–5 座城市')&&document.getElementById('startFacts').textContent.includes('2–5 个邻国')`);
- await ev(`document.getElementById('worldSeed').value='0';document.getElementById('newGameForm').requestSubmit();true`);await clear();
+ await ev(`document.getElementById('worldSeed').value='0';document.getElementById('newGameForm').requestSubmit();true`);await b.waitForWorldEntry();await clear();
  await check('new inheritance has currency tax municipal coverage and capital-centered camera',`(()=>{const s=CivilApp.state,w=CivilApp.world;return s.currency.adopted&&s.taxation.rates.poll>0&&s.proposals.some(p=>p.inherited&&p.coverage===100)&&w.target.x===s.settlements[0].x&&w.target.y===s.settlements[0].y})()`);
  await ev('CivilApp.world.centerOn(2048,2048);CivilApp.world.setZoom(.25);true');await delay(600);await b.screenshot('artifacts/v44-01-inheritance-map.png');
  await check('foreign satellite cities have actual map sprites and labels',`(()=>{const w=CivilApp.world,s=CivilApp.state;return w.nationCities().length===s.neighbors.reduce((n,c)=>n+c.cities.length,0)&&w.nationBuildings().some(b=>b.nationId===s.neighbors[0].id)})()`);
@@ -36,7 +36,7 @@ try{
  await check('keyboard focus stays inside the important announcement',`document.getElementById('eventPopup').contains(document.activeElement)`);
  const before=await ev('CivilApp.state.elapsed');await delay(700);assert.equal(await ev('CivilApp.state.elapsed'),before);checks.push('important announcements pause simulated time while preserving play preference');
  await b.screenshot('artifacts/v44-03-resource-warning.png');
- await ev('CivilApp.save(true);true');await b.reload();await click('#continueButton');
+ await ev('CivilApp.save(true);true');await b.reload();await click('#continueButton');await b.waitForWorldEntry();
  await check('pending important warning and shortage suppression survive reload',`document.getElementById('eventPopup').classList.contains('important')&&CivilApp.state.resourceAlerts.food.active&&CivilApp.state.events.some(e=>e.id==='secondary-test')`);
  await click('#eventResources');await check('warning opens the relevant warehouse and restores the queued corner report',`document.getElementById('detailPanel').textContent.includes('仓')&&!document.getElementById('eventPopup').classList.contains('important')&&document.getElementById('eventPopup').textContent.includes('普通消息')&&document.getElementById('importantEventBackdrop').classList.contains('hidden')`);
  await ev(`CivilEngine.resourceWarnings(CivilApp.state);CivilApp.tick(0);true`);await check('the same shortage does not repeatedly reopen the warning',`!document.getElementById('eventPopup').classList.contains('important')`);

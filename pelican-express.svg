@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 -50 900 900" width="900" height="900" role="img" aria-labelledby="title">
+<title id="title">A white pelican in a fluttering red scarf pedals a turquoise bicycle</title>
+<defs>
+<path id="spokes" d="M0-122V122M-122 0H122M-86-86L86 86M86-86L-86 86"/>
+<g id="wheel" fill="none">
+<g stroke="#80a6ab" stroke-width="2"><use xlink:href="#spokes"/><use xlink:href="#spokes" transform="rotate(22.5)"/></g>
+<circle r="130" stroke-width="19"/><circle r="120" stroke="#ffda89" stroke-width="5"/><circle r="116" stroke-width="3"/></g>
+<path id="frame" d="M230 600L372 461L658 450L450 614L230 600M450 614L350 413M640 389L691 569Q697 590 710 600"/>
+</defs>
+<rect y="-50" width="900" height="900" fill="#fff5dc"/>
+<circle cx="442" cy="356" r="305" fill="#bce8df"/>
+<circle cx="287" cy="193" r="92" fill="#ffce64"/>
+<ellipse cx="467" cy="741" rx="397" ry="14" fill="#ecd7b1"/>
+<g stroke="#17364a" stroke-width="7" stroke-linejoin="round" stroke-linecap="round" fill="none">
+<path stroke="#fffdf4" stroke-width="12" d="M156 215H320M222 188H278M305 215H360M722 328H781"/>
+<path stroke-width="4" d="M92 307H166M58 332H130M106 397H203M49 440H118"/>
+<use xlink:href="#wheel" x="230" y="600"/><use xlink:href="#wheel" x="710" y="600"/>
+<path d="M450 614L504 551M476 551H537" stroke-width="12"/>
+<path fill="#ea8637" d="M416 390L441 383L541 440Q554 447 545 461L496 520Q530 516 546 543H475Q461 539 470 526L516 458Z"/>
+<use xlink:href="#frame" stroke-width="23"/><use xlink:href="#frame" stroke="#12b7ac" stroke-width="11"/>
+<path d="M640 389L630 350Q626 333 648 331L683 328" stroke-width="13"/>
+<path d="M658 330L689 327" stroke-width="21"/>
+<g fill="#ffbc47"><circle cx="230" cy="600" r="11"/><circle cx="710" cy="600" r="11"/><circle cx="450" cy="614" r="35"/></g>
+<path stroke-width="12" d="M450 614L396 677M366 677H429"/>
+<path fill="#b75232" d="M287 395Q271 424 314 429L422 422Q443 412 420 402Z"/>
+<path fill="#ffb137" d="M367 392L396 391L455 496Q463 507 454 524L387 642Q422 629 443 654L428 657L438 669H361Q347 664 356 647L424 512Z"/>
+<!-- Tail, breast and curved neck -->
+<path fill="#244f65" d="M301 319L161 278Q169 307 204 325L175 323Q195 365 291 369Z"/>
+<path fill="#fffdf5" d="M213 318C248 262 319 267 373 253Q406 245 405 202L397 151L366 157L393 131L367 123L405 108C443 43 554 60 565 153L511 213Q499 240 517 283C548 367 456 412 360 411Q263 408 213 318Z"/>
+<path fill="#cee3df" stroke="none" d="M234 336Q350 445 483 368Q434 415 337 405Q278 398 234 336M505 220Q489 246 506 280Q471 261 471 213Z"/>
+<!-- Scarf -->
+<path fill="#f54e42" d="M419 239C330 244 327 158 207 194L235 211L205 238C292 196 339 305 419 260Z"/>
+<path stroke="#ffde95" stroke-width="10" d="M262 188L259 225M285 190L281 227"/>
+<path fill="#f54e42" d="M399 222Q451 244 505 228L515 258Q450 279 390 251Z"/>
+<!-- Wing reaching the grips -->
+<path fill="#fffdf5" d="M311 333C312 270 391 262 469 297Q561 338 633 312Q667 304 670 330Q670 345 641 344Q652 359 625 363Q632 378 602 378Q493 385 391 346"/>
+<path stroke="#8ab3bd" stroke-width="5" d="M439 323Q530 358 600 345M592 361L616 358M345 318Q349 304 367 302"/>
+<!-- Bill and pouch -->
+<path fill="#ff9350" d="M491 162Q505 285 639 280Q749 277 828 204Z"/>
+<path d="M547 237Q578 260 621 260" stroke="#ffc36f" stroke-width="9"/>
+<path fill="#ffc248" d="M491 162Q514 139 550 146L797 181Q854 190 829 228L813 207Q666 204 491 162Z"/>
+<path stroke="#ffe498" d="M566 160L738 184"/>
+<path d="M546 159L554 160" stroke-width="5"/>
+<circle cx="475" cy="137" r="24" fill="#ffce62" stroke-width="5"/><circle cx="480" cy="136" r="13" fill="#17364a" stroke="none"/><circle cx="485" cy="131" r="4.5" fill="white" stroke="none"/>
+<path d="M448 106Q459 97 475 98" stroke-width="5"/>
+<ellipse cx="451" cy="176" rx="16" ry="8" fill="#ffb09a" stroke="none"/>
+</g></svg>

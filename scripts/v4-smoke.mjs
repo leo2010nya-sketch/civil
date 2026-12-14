@@ -13,7 +13,7 @@ try{
  await b.screenshot('artifacts/v4-01-startup.png');
  await click('#newGameButton');await click('[data-start-mode="city"]');
  await check('inheritance preview has variable cities countries and noble estates',`['数千人','2–5 座城市','贵族','2–5 个邻国'].every(s=>document.getElementById('startFacts').textContent.includes(s))`);
- await ev(`document.getElementById('newGameForm').requestSubmit();true`);await clear();
+ await ev(`document.getElementById('newGameForm').requestSubmit();true`);await b.waitForWorldEntry();await clear();
  await check('inheritance has multiple populated cities and nobles',`CivilApp.state.population>=4800&&CivilApp.state.settlements.length>=2&&CivilApp.state.settlements.every(r=>r.population>=2400)&&CivilApp.state.nobles.established`);
  await check('new inheritance has established monetary institutions',`CivilEngine.hasCurrency(CivilApp.state)&&CivilApp.state.taxation.rates.poll>0`);
  // Continue existing pre-currency/adoption coverage using a deliberately restored barter fixture.
@@ -55,6 +55,6 @@ try{
  await check('mobile culture controls fit within panel',`[...document.querySelectorAll('.culture-region,.society-action .project-card')].every(e=>e.getBoundingClientRect().right<=innerWidth)`);
  await b.screenshot('artifacts/v4-06-mobile-culture.png');
  await ev(`CivilApp.save(true);true`);const snapshot=await ev(`({taxation:CivilApp.state.taxation,culture:CivilApp.state.culture,nobles:CivilApp.state.nobles,warfare:CivilApp.state.warfare})`);
- await b.reload();await click('#continueButton');await clear();const restored=await ev(`({taxation:CivilApp.state.taxation,culture:CivilApp.state.culture,nobles:CivilApp.state.nobles,warfare:CivilApp.state.warfare})`);assert.deepEqual(restored,snapshot);checks.push('reload restores taxes, regional culture, nobles and peace');
+ await b.reload();await click('#continueButton');await b.waitForWorldEntry();await clear();const restored=await ev(`({taxation:CivilApp.state.taxation,culture:CivilApp.state.culture,nobles:CivilApp.state.nobles,warfare:CivilApp.state.warfare})`);assert.deepEqual(restored,snapshot);checks.push('reload restores taxes, regional culture, nobles and peace');
  assert.equal(b.errors.length,0,JSON.stringify(b.errors));console.log(JSON.stringify({passed:checks.length,checks,errors:b.errors},null,2));
 }finally{await b.viewport(1440,900);await reset(backup);b.close();}

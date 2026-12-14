@@ -12,7 +12,7 @@ try{
  await reset(null);await b.send('Emulation.setFocusEmulationEnabled',{enabled:true});await b.viewport(1600,1000);
  await check('startup with new and existing save entry points',`!document.getElementById('startScreen').classList.contains('hidden')&&!!document.getElementById('loadGameButton')`);
  await b.screenshot('artifacts/v3-01-start.png');
- await click('#newGameButton');await ev(`document.getElementById('worldName').value='河湾';document.getElementById('worldSeed').value='48271';document.getElementById('newGameForm').requestSubmit();true`);await delay(400);
+ await click('#newGameButton');await ev(`document.getElementById('worldName').value='河湾';document.getElementById('worldSeed').value='48271';document.getElementById('newGameForm').requestSubmit();true`);await b.waitForWorldEntry();await delay(400);
  await check('36-person village begins at year zero',`CivilApp.state.population===36&&CivilApp.state.year===0&&document.getElementById('yearLabel').textContent==='纪元 0 年'`);
  await check('no permanent details or automatic time advancement',`document.getElementById('detailPanel').classList.contains('hidden')&&!CivilApp.playing`);await clear();
  await b.screenshot('artifacts/v3-02-village.png');
@@ -54,8 +54,8 @@ try{
  await check('budget reallocation remains normalized',`CivilApp.state.budget.construction===70&&Math.abs(CivilApp.state.budget.construction+CivilApp.state.budget.welfare+CivilApp.state.budget.knowledge-100)<.001`);await click('[data-close="panel"]');
  await click('[data-speed="12"]');const beforeTime=await ev('CivilApp.state.elapsed');await click('#playButton');await delay(600);await click('#playButton');assert.ok(await ev('CivilApp.state.elapsed')>beforeTime);checks.push('continuous play, pause and speed controls work');await clear();
  await ev('CivilApp.save(true);true');const before=await ev(`({id:CivilApp.state.id,year:CivilApp.state.year,proposals:CivilApp.state.proposals,forest:CivilApp.state.forest,automation:CivilApp.state.automation,hostiles:CivilApp.state.hostiles})`);
- await b.reload();await click('#continueButton');await delay(350);const after=await ev(`({id:CivilApp.state.id,year:CivilApp.state.year,proposals:CivilApp.state.proposals,forest:CivilApp.state.forest,automation:CivilApp.state.automation,hostiles:CivilApp.state.hostiles})`);assert.deepEqual(after,before);checks.push('reload restores new policy, forest, automation and hostile state');
- await click('#menuButton');await click('#returnStart');await click('#newGameButton');await ev(`document.getElementById('worldName').value='松原';document.getElementById('worldSeed').value='0';document.getElementById('newGameForm').requestSubmit();true`);
+ await b.reload();await click('#continueButton');await b.waitForWorldEntry();await delay(350);const after=await ev(`({id:CivilApp.state.id,year:CivilApp.state.year,proposals:CivilApp.state.proposals,forest:CivilApp.state.forest,automation:CivilApp.state.automation,hostiles:CivilApp.state.hostiles})`);assert.deepEqual(after,before);checks.push('reload restores new policy, forest, automation and hostile state');
+ await click('#menuButton');await click('#returnStart');await click('#newGameButton');await ev(`document.getElementById('worldName').value='松原';document.getElementById('worldSeed').value='0';document.getElementById('newGameForm').requestSubmit();true`);await b.waitForWorldEntry();
  await check('another save and seed zero begin independently from year zero',`CivilApp.state.year===0&&CivilApp.state.population===36&&CivilApp.world.seed===0&&CivilApp.saves.length===2`);
  await click('#menuButton');await click('#showSaves');await click(`[data-load="${before.id}"]`);await clear();
  await check('archive loads selected world',`CivilApp.state.id===${JSON.stringify(before.id)}`);

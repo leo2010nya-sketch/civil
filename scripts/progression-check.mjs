@@ -116,7 +116,7 @@ check('water mills require a riverside site and rejected inland construction doe
   const d=definition('watermill');
   for(let i=0;i<400;i++){
    const a=i*2.399963,r=150+Math.floor(i/15)*10,x=home.x+Math.cos(a)*r,y=home.y+Math.sin(a)*r,p=T.sample(x,y,s.seed);
-   if(!E.buildingTerrain(s,{type:'watermill',x,y}).ok||!E.isExplored(s,x,y)||(river?p.river>100:p.river<180))continue;
+   if(!E.buildingTerrain(s,{type:river?'watermill':'hut',x,y}).ok||!E.isExplored(s,x,y)||(river?p.river>100:p.river<180))continue;
    if(E.occupiedBuildings(s).some(b=>E.buildingsOverlap({type:'watermill',x,y,size:1},b)))continue;
    return {x,y};
   }

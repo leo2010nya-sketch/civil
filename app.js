@@ -11,7 +11,7 @@
   const resourceNames = { food: '粮食', wood: '木材', stone: '石材', treasury: '公共储备' };
   const resourceIcons = { food: 'food', wood: 'wood', stone: 'stone', treasury: 'coin' };
   for(const r of E.resources){resourceNames[r.id]=r.name;resourceIcons[r.id]=r.icon;}
-  const definitionIcons = { house: 'home', sprout: 'food', tree: 'wood', water: 'water', grain: 'food', road: 'compass', hammer: 'build', council: 'policy', stone: 'stone', bridge: 'water', market: 'coin', book: 'report', forge: 'build', factory: 'industry', health: 'health', power: 'sun', research: 'reform', people: 'people', palisade:'shield',watchtower:'tower',wall:'shield',windmill:'mill',watermill:'mill',warehouse:'warehouse',townhouse:'home',apartment:'apartments',clinic:'health',academy:'report',machineworks:'industry',publicschool:'report',railstation:'rail',steamplant:'industry',estate:'food',defense:'shield',housing:'home',education:'report',storage:'warehouse',transport:'rail',shrine:'culture',temple:'culture',plaza:'people',theater:'culture',printing:'report',museum:'culture',manor:'crown',castle:'tower',guildhall:'build',inn:'home',harbor:'water',fair:'coin',aqueduct:'water',sewer:'water',tram:'rail',taxoffice:'coin',brickhouse:'home',barracks:'war',culture:'culture',crown:'crown',war:'war',bank:'bank',mint:'coin',exchange:'market',postoffice:'post' };
+  const definitionIcons = { house: 'home', sprout: 'food', tree: 'wood', water: 'water', grain: 'food', road: 'compass', hammer: 'build', council: 'policy', stone: 'stone', clay: 'clay', bridge: 'water', market: 'coin', book: 'report', forge: 'build', factory: 'industry', health: 'health', power: 'sun', research: 'reform', people: 'people', palisade:'shield',watchtower:'tower',wall:'shield',windmill:'mill',watermill:'mill',warehouse:'warehouse',townhouse:'home',apartment:'apartments',clinic:'health',academy:'report',machineworks:'industry',publicschool:'report',railstation:'rail',steamplant:'industry',estate:'food',defense:'shield',housing:'home',education:'report',storage:'warehouse',transport:'rail',shrine:'culture',temple:'culture',plaza:'people',theater:'culture',printing:'report',museum:'culture',manor:'crown',castle:'tower',guildhall:'build',inn:'home',harbor:'water',fair:'coin',aqueduct:'water',sewer:'water',tram:'rail',taxoffice:'coin',brickhouse:'home',barracks:'war',culture:'culture',crown:'crown',war:'war',bank:'bank',mint:'coin',exchange:'market',postoffice:'post' };
   const hasCurrency = () => E.hasCurrency ? E.hasCurrency(state) : !!state.currency?.adopted;
   const modeName = s => s.startMode==='governance'?'执政模式':s.startMode === 'city' ? '继承模式' : '开拓模式';
   const civicIcon = d => d.icon === 'market' && !hasCurrency() ? 'compass' : definitionIcons[d.icon] || 'build';
@@ -23,6 +23,8 @@
     return !clauses.some(id=>{const d=E.policies.find(p=>p.id===id);return d&&!E.available(state,d).ok;})&&!(data.reform==='labor'&&data.choice==='wage'&&!hasCurrency());
   }
   const STORAGE = 'civil.saves.v2',Save=window.CivilStorage;
+  let saveLabel = '';
+  const slotTitle = slot => slot.label || slot.state.name;
   let saveStatus={slots:[],issues:[],blocked:false};
   let state = E.create(48271, '溪岸'), inGame = false, playing = false, speed = 1;
   let panel = null, selected = null, selectedProject = null, projectSize = 1, placement = null;
@@ -37,6 +39,139 @@
   const syncHUDLayout=()=>document.documentElement.style.setProperty('--hud-bottom',`${Math.ceil($('hud').getBoundingClientRect().bottom)+12}px`);
   if(window.ResizeObserver)new ResizeObserver(syncHUDLayout).observe($('hud'));
   window.addEventListener('resize',syncHUDLayout);
+
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let soundOn = true, audio, lastCue = -Infinity;
+  try { soundOn = localStorage.getItem('civil.sound') !== 'off'; } catch {}
+  CivilResidence.setSound(soundOn);
+
+  // Short, quiet envelopes. Unlock only from a gesture, including for later milestones.
+  function unlockSound() {
+    if (!soundOn || !window.AudioContext || audio?.state === 'running') return;
+    try {
+      audio ??= new AudioContext();
+      if (audio.state !== 'running') audio.resume().catch(() => {});
+    } catch {} // Audio is optional on restrictive browsers.
+  }
+  document.addEventListener('click', unlockSound, true);
+  document.addEventListener('keydown', unlockSound, true);
+  function cue(kind) {
+    const now = performance.now();
+    if (!soundOn || document.hidden || audio?.state !== 'running' || now - lastCue < 250) return;
+    lastCue = now;
+    const start = audio.currentTime;
+    function note(hz, endHz, volume, length, delay = 0) {
+      const t = start + delay, voice = audio.createOscillator(), gain = audio.createGain();
+      voice.frequency.setValueAtTime(hz, t);
+      voice.frequency.exponentialRampToValueAtTime(endHz, t + length * .35);
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(volume, t + .004);
+      gain.gain.exponentialRampToValueAtTime(.0001, t + length);
+      voice.connect(gain).connect(audio.destination);
+      voice.start(t); voice.stop(t + length);
+    }
+    if (kind === 'build') {
+      note(310, 170, .105, .14); note(780, 530, .034, .075);
+      note(370, 215, .055, .12, .095);
+    } else if (kind === 'seal') {
+      note(850, 420, .03, .055); note(230, 95, .14, .20, .026);
+    } else if (kind === 'stage') {
+      note(392, 392, .043, .85); note(587, 587, .035, 1.05, .18);
+    }
+  }
+  function constructionCue(result) {
+    cue('build');
+    const site = state.buildings.find(b => b.id === result.buildingId);
+    if (site && !reducedMotion.matches) world.showGroundwork(site);
+  }
+
+
+  let ambience = null;
+  let ambienceProfile = '';
+  let nextAmbienceCheck = 0;
+  function createAmbience() {
+    if (ambience || !audio) return ambience;
+    const buffer = audio.createBuffer(1, audio.sampleRate * 3, audio.sampleRate);
+    const samples = buffer.getChannelData(0);
+    let low = 0;
+    for (let i = 0; i < samples.length; i++) {
+      low = low * .985 + (Math.random() * 2 - 1) * .015;
+      samples[i] = low * 8;
+    }
+    const source = audio.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+
+    const windFilter = audio.createBiquadFilter();
+    windFilter.type = 'lowpass';
+    windFilter.frequency.value = 520;
+    const wind = audio.createGain();
+    wind.gain.value = 0;
+    source.connect(windFilter).connect(wind).connect(audio.destination);
+
+    const waterFilter = audio.createBiquadFilter();
+    waterFilter.type = 'bandpass';
+    waterFilter.frequency.value = 1050;
+    waterFilter.Q.value = .55;
+    const water = audio.createGain();
+    water.gain.value = 0;
+    source.connect(waterFilter).connect(water).connect(audio.destination);
+
+    const roomFilter = audio.createBiquadFilter();
+    roomFilter.type = 'lowpass';
+    roomFilter.frequency.value = 260;
+    const room = audio.createGain();
+    room.gain.value = 0;
+    source.connect(roomFilter).connect(room).connect(audio.destination);
+    source.start();
+    ambience = {wind, water, room};
+    return ambience;
+  }
+  function setAmbience(windLevel, waterLevel, roomLevel) {
+    const nodes = createAmbience();
+    if (!nodes || audio.state !== 'running') return;
+    const now = audio.currentTime;
+    for (const [node, level] of [[nodes.wind, windLevel], [nodes.water, waterLevel], [nodes.room, roomLevel]]) {
+      node.gain.cancelScheduledValues(now);
+      node.gain.setTargetAtTime(level, now, .7);
+    }
+  }
+  function updateAmbience(now) {
+    if (now < nextAmbienceCheck) return;
+    nextAmbienceCheck = now + 700;
+    if (!soundOn || !inGame || document.hidden || enteringWorld || battlefield || audio?.state !== 'running') {
+      if (ambienceProfile !== 'silence') {
+        ambienceProfile = 'silence';
+        setAmbience(0, 0, 0);
+      }
+      return;
+    }
+    const view = world.view;
+    let profile;
+    if (state.startMode === 'governance') {
+      profile = 'office';
+    } else if (view.level === 'world') {
+      profile = 'distant';
+    } else {
+      const terrain = CivilTerrain.sample(view.x, view.y, state.seed, state.geographyVersion || 1);
+      let waterside = terrain.water || terrain.shore;
+      if (!waterside) {
+        for (const [dx, dy] of [[-22,0],[22,0],[0,-22],[0,22],[-16,-16],[16,16]]) {
+          const nearby = CivilTerrain.sample(view.x + dx, view.y + dy, state.seed, state.geographyVersion || 1);
+          if (nearby.water || nearby.shore) { waterside = true; break; }
+        }
+      }
+      profile = `${view.level}-${waterside ? 'water' : 'land'}`;
+    }
+    if (profile === ambienceProfile) return;
+    ambienceProfile = profile;
+    if (profile === 'office') setAmbience(0, 0, .012);
+    else if (profile === 'village-water') setAmbience(.014, .008, 0);
+    else if (profile === 'region-water') setAmbience(.006, .003, 0);
+    else if (profile === 'village-land') setAmbience(.014, 0, 0);
+    else if (profile === 'region-land') setAmbience(.006, 0, 0);
+    else setAmbience(0, 0, 0);
+  }
 
   const world = new window.CivilWorld($('worldMap'), {
     onSelect(selection) {
@@ -54,9 +189,14 @@
       if (placement.type === 'settlement') { settlementDialog(point.x,point.y); return; }
       else result = E.build(state, placement.type, point.x, point.y, placement.size);
       if (!result.ok) { feedback('建设尚未开始', result.message); return; }
+      constructionCue(result);
       cancelPlacement(); changed();
       updateGuide();
     },
+    onPlan(start,end,commit) {
+      updatePlanningDraft(start,end,commit);
+    },
+    onPlanCancel() { refreshPlanning(); },
     onExplore(point) {
       if (!inGame) return;
       const result = E.explore(state, point.x, point.y);
@@ -68,6 +208,7 @@
       $('mapLevelLabel').textContent = labels[view.level];
       $('scaleLabel').textContent = `${Math.round(65 / view.zoom)} m`;
       document.querySelectorAll('[data-level]').forEach(b => b.classList.toggle('active', b.dataset.level === view.level));
+      $('settlementFocus').classList.toggle('active', view.level === 'village');
     }
   });
   world.setState(state);
@@ -75,33 +216,62 @@
   function readSaves() {
     saveStatus=Save.read();return saveStatus.slots;
   }
+  function currentSlot() {
+    return { id: state.id, label: saveLabel, savedAt: Date.now(), state: E.snapshot(state), camera: world.view, speed, guideDismissed };
+  }
+  function downloadSaves(getText) {
+    try {
+      const url = URL.createObjectURL(new Blob([getText()], {type:'application/json'}));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = '世脉存档_' + new Date().toISOString().slice(0,10) + '.json';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) { toast('导出失败：' + error.message); }
+  }
   function persist(silent = false) {
     if (!inGame) return true;
-    const slot = { id: state.id, savedAt: Date.now(), state: E.snapshot(state), camera: world.view, speed, guideDismissed };
-    try { saveStatus=Save.writeSlot(slot);saves=saveStatus.slots; dirty = false; lastSave = performance.now(); if (!silent) toast('旅程已保存'); return true; }
-    catch (_) { if (!silent) feedback('未能保存旅程', '浏览器存储空间不足或存储权限被关闭。当前旅程仍可继续，请暂时保留此页面。'); return false; }
+    lastSave = performance.now();
+    try {
+      saveStatus = Save.writeSlot(currentSlot());
+      saves = saveStatus.slots;
+      dirty = false;
+      if (!silent) toast('游戏已保存');
+      return true;
+    } catch (_) {
+      dirty = true;
+      if (!silent) saveFailure();
+      return false;
+    }
+  }
+  function saveFailure() {
+    showDialog(`<div class="dialog-header"><h2 id="dialogTitle">保存失败</h2>${closeButton('dialog')}</div>
+      <p class="preview-warning">最新进度仍在此页面中。请检查浏览器存储空间和权限，关闭或刷新前请先保存或导出。</p>
+      <div class="menu-actions"><button id="retrySave">重试保存</button><button id="exportCurrent">导出当前进度</button><button id="backToGame">返回游戏</button></div>`);
+    $('retrySave').onclick = () => { if (persist()) closeDialog(); };
+    $('exportCurrent').onclick = () => downloadSaves(() => JSON.stringify([currentSlot()]));
+    $('backToGame').onclick = closeDialog;
   }
   function renderStart() {
     saves = readSaves();
     const latest = saves[0];
     $('continueButton').classList.toggle('hidden', !latest);
     if (latest) {
-      $('continueName').textContent = latest.state.name;
+      $('continueName').textContent = slotTitle(latest);
       $('continueMeta').textContent = `${modeName(latest.state)} · ${date(latest.state.year)} · ${number(latest.state.population)} 人`;
     }
     $('saveCount').textContent = String(saves.length);
     let notice=$('saveRecoveryNotice');if(!notice){notice=document.createElement('p');notice.id='saveRecoveryNotice';notice.className='preview-warning';$('startScreen').querySelector('.start-actions').append(notice);}
     notice.textContent=saveStatus.issues.join(' ');notice.classList.toggle('hidden',!notice.textContent);
   }
-  function startGame(next, camera, settings = {}) {
-    state = E.initialize(next); inGame = true; playing = false; speed = state.startMode === 'governance' ? 1 : [1,5,12].includes(+settings.speed)?+settings.speed:+settings.speed>12?12:1;
+  function startGame(next, camera, settings = {}, isNew = true) {
+    saveLabel = settings.label || '';
+    state = E.initialize(next); inGame = true; playing = isNew; speed = state.startMode === 'governance' ? 1 : [1,5,12].includes(+settings.speed)?+settings.speed:+settings.speed>12?12:1;
     buildSearch='';buildAnchor=null;draft=null;reformSelections={};
     panel = null; selected = null; activePopup = null; lastReadHistory = state.history[0]?.id;
     guideDismissed = settings.guideDismissed || state.elapsed > 10 || state.startMode==='governance';
     CivilResidence.ensureHall(state);document.body.classList.toggle('governance-mode',state.startMode==='governance');
     world.setState(state);
-    document.querySelectorAll('[data-panel]').forEach(b=>{b.classList.toggle('hidden',state.startMode==='governance'&&['build','automation'].includes(b.dataset.panel));});
-    $('cabinetButton').classList.toggle('hidden',state.startMode!=='governance');
     world.centerOn(camera?.x ?? state.settlements[0].x, camera?.y ?? state.settlements[0].y);
     world.setZoom(camera?.zoom ?? (['city','governance'].includes(state.startMode)?.9:1.62));
     cancelPlacement(); closeDialog(); closePanel();
@@ -114,12 +284,45 @@
     CivilResidence.show(state.startMode==='governance');updateHUD(); showNextEvent();
     if (!persist(true)) feedback('自动保存暂不可用', '浏览器未允许保存这段旅程。当前仍可继续游玩，请保留页面，并在浏览器设置中允许本站存储。');
   }
-  function continueSlot(id) {
+  let enteringWorld = false;
+  async function enterWorld(name, caption, load) {
+    if (enteringWorld) return;
+    if (inGame) return load();
+    const curtain = $('worldEntry');
+    const animate = !reducedMotion.matches && curtain.animate;
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    $('entryName').textContent = String(name ?? '').trim() || '世脉';
+    $('entryCaption').textContent = caption;
+    enteringWorld = true;
+    curtain.classList.remove('hidden');
+    try {
+      // Paint the opaque cover before synchronous terrain generation starts.
+      if (animate) await curtain.animate([{opacity: 0}, {opacity: 1}], 300).finished;
+      await nextFrame();
+      await nextFrame();
+      load();
+      await nextFrame();
+      await nextFrame();
+      if (animate) await curtain.animate([{opacity: 1}, {opacity: 0}], {
+        duration: 540, easing: 'ease-in-out'
+      }).finished;
+    } finally {
+      curtain.classList.add('hidden');
+      enteringWorld = false;
+      lastFrame = 0;
+    }
+  }
+  window.addEventListener('keydown', event => {
+    if (!enteringWorld || event.ctrlKey || event.metaKey || event.altKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+  async function continueSlot(id) {
     const slot = saves.find(s => s.id === id);
     if (!slot) return;
     try{
       if(![2,3].includes(slot.state.version))throw Error('当前版本无法识别这份存档的版本');
-      startGame(E.snapshot(slot.state), slot.camera, slot);
+      await enterWorld(slot.state.name, '续写旧章', () => startGame(E.snapshot(slot.state), slot.camera, slot, false));
     }catch(error){
       playing=false;
       showDialog(`<div class="dialog-header"><h2>这份存档暂未加载</h2>${closeButton('dialog')}</div><p class="preview-warning">${escape(error.message)}</p><p>原始存档已保留，其他旅程仍可读取。</p><button id="backToSaveRecovery" class="primary-button wide">返回存档与恢复</button>`);
@@ -128,59 +331,118 @@
   }
   function newGameDialog() {
     let mode='village';
-    showDialog(`<div class="dialog-header"><div><span class="eyebrow">一段新的来路</span><h2 id="dialogTitle">在此安居</h2></div>${closeButton('dialog')}</div><form id="newGameForm"><div class="start-mode-options" aria-label="开局模式"><button type="button" data-start-mode="village" class="active" aria-pressed="true">${icon('home')}<strong>开拓</strong><span>从第一间屋舍开始</span></button><button type="button" data-start-mode="city" aria-pressed="false">${icon('policy')}<strong>继承</strong><span>治理城市与贵族领地</span></button><button type="button" data-start-mode="governance" aria-pressed="false">${icon('policy')}<strong>执政</strong><span>现代经济与政策治理</span></button></div><label for="worldName">国家 / 聚落名称</label><input id="worldName" type="text" value="溪岸" maxlength="18" autocomplete="off" required><label for="worldSeed">世界种子 <span style="opacity:.5">/ 可留空</span></label><input id="worldSeed" type="number" placeholder="随机生成" min="0" max="2147483646"><div class="start-facts" id="startFacts"></div><button class="primary-button wide" type="submit">启程${icon('arrow')}</button></form>`);
+    showDialog(`<div class="dialog-header"><div><span class="eyebrow">创建世界</span><h2 id="dialogTitle">选择开局模式</h2></div>${closeButton('dialog')}</div><form id="newGameForm"><div class="start-mode-options" aria-label="开局模式"><button type="button" data-start-mode="village" class="active" aria-pressed="true">${icon('home')}<strong>开拓</strong><span>经营村落 · 新手推荐</span></button><button type="button" data-start-mode="city" aria-pressed="false">${icon('policy')}<strong>继承</strong><span>管理多座城市和领地</span></button><button type="button" data-start-mode="governance" aria-pressed="false">${icon('policy')}<strong>执政</strong><span>在办公室处理政务</span></button></div><label for="worldName">国家 / 聚落名称</label><input id="worldName" type="text" value="溪岸" maxlength="18" autocomplete="off" required><label for="worldSeed">世界种子 <span style="opacity:.5">（选填）</span></label><input id="worldSeed" type="number" placeholder="留空随机生成地图" min="0" max="2147483646"><div class="start-facts" id="startFacts"></div><button class="primary-button wide" type="submit">开始游戏${icon('arrow')}</button></form>`);
     const facts=()=>{$('startFacts').innerHTML=mode==='governance'?`<span>${icon('people')}11.5–16 万人</span><span>${icon('industry')}现代城市</span><span>${icon('policy')}间接治理</span><span>${icon('report')}势力来信</span>`:mode==='city'?`<span>${icon('people')}数千人／城</span><span>${icon('home')}2–5 座城市</span><span>${icon('crown')}贵族领地</span><span>${icon('compass')}2–5 个邻国</span>`:`<span>${icon('people')}36 位村民</span><span>${icon('home')}7 座屋舍</span><span>${icon('compass')}一处河湾</span>`;};facts();
     $('dialog').querySelectorAll('[data-start-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.startMode;$('dialog').querySelectorAll('[data-start-mode]').forEach(o=>{const active=o===b;o.classList.toggle('active',active);o.setAttribute('aria-pressed',active);});facts();});
-    $('newGameForm').addEventListener('submit', event => {
+    $('newGameForm').addEventListener('submit', async event => {
       event.preventDefault();
       const seed = $('worldSeed').value.trim();
-      startGame(E.create(seed === '' ? Math.floor(Math.random() * 2147483646) : Number(seed), $('worldName').value, mode));
+      const name = $('worldName').value;
+      const caption = {village: '炊烟初起', city: '接掌诸城', governance: '履新赴任'}[mode];
+      try {
+        await enterWorld(name, caption, () => startGame(E.create(seed === '' ? Math.floor(Math.random() * 2147483646) : Number(seed), name, mode)));
+      } catch (error) {
+        toast('创建世界失败：' + error.message);
+      }
     });
+    $('worldName').value=E.generatedName({seed:Math.floor(Math.random()*2147483646)},'town');
     setTimeout(() => $('worldName')?.select(), 40);
+  }
+  function renameDialog(id) {
+    const slot = saves.find(s => s.id === id);
+    if (!slot) return;
+    showDialog(`<div class="dialog-header"><h2 id="dialogTitle">重命名存档</h2>${closeButton('dialog')}</div>
+      <form id="renameForm"><label for="saveLabel">存档名称</label>
+      <input type="text" id="saveLabel" maxlength="24" required autocomplete="off" value="${escape(slotTitle(slot))}">
+      <p id="renameError" role="alert" class="preview-warning"></p>
+      <div class="menu-actions"><button type="submit">保存名称</button><button type="button" id="cancelRename">取消</button></div></form>`);
+    $('cancelRename').onclick = saveDialog;
+    setTimeout(() => $('saveLabel')?.select(), 0);
+    $('renameForm').onsubmit = event => {
+      event.preventDefault();
+      const label = $('saveLabel').value.trim();
+      if (!label) { $('renameError').textContent = '请输入存档名称'; return; }
+      try {
+        const latest = Save.read().slots.find(s => s.id === id);
+        if (!latest) { $('renameError').textContent = '找不到这份存档'; return; }
+        Save.writeSlot({...latest, label});
+      } catch {
+        $('renameError').textContent = '改名失败，请检查浏览器存储空间和权限。';
+        return;
+      }
+      if (inGame && id === state.id) saveLabel = label;
+      renderStart();
+      saveDialog();
+    };
   }
   function saveDialog() {
     saves=readSaves();
-    showDialog(`<div class="dialog-header"><div><span class="eyebrow">山河中的足迹</span><h2 id="dialogTitle">旅程存档</h2></div>${closeButton('dialog')}</div>${saves.length ? saves.map(s => `<div class="save-slot"><button data-load="${escape(s.id)}"><strong>${escape(s.state.name)}</strong><small>${date(s.state.year)} · ${number(s.state.population)} 人 · ${escape(s.state.stage)}</small><small>${new Date(s.savedAt).toLocaleString('zh-CN')}</small></button><button class="icon-button danger" data-delete="${escape(s.id)}" title="删除存档" aria-label="删除 ${escape(s.state.name)} 的存档">${icon('close')}</button></div>`).join('') : '<p class="empty-note">还没有旅程。创建一个世界后，会自动保存在当前浏览器。</p>'}`);
+    showDialog(`<div class="dialog-header"><div><span class="eyebrow">本地存档</span><h2 id="dialogTitle">管理存档</h2></div>${closeButton('dialog')}</div>${saves.length ? saves.map(s => `<div class="save-slot"><button data-load="${escape(s.id)}"><strong>${escape(slotTitle(s))}</strong><small>${s.label ? escape(s.state.name)+" · " : ""}${date(s.state.year)} · ${number(s.state.population)} 人 · ${escape(s.state.stage)}</small><small>${new Date(s.savedAt).toLocaleString('zh-CN')}</small></button><button data-rename="${escape(s.id)}" aria-label="重命名 ${escape(slotTitle(s))}">改名</button>${inGame && s.id === state.id ? '<span title="返回启动页后可删除">游玩中</span>' : `<button class="icon-button danger" data-delete="${escape(s.id)}" title="删除存档" aria-label="删除 ${escape(slotTitle(s))} 的存档">${icon('close')}</button>`}</div>`).join('') : '<p class="empty-note">还没有旅程。创建一个世界后，会自动保存在当前浏览器。</p>'}`);
+    $('dialog').querySelectorAll('[data-rename]').forEach(b => b.onclick = () => renameDialog(b.dataset.rename));
     $('dialog').querySelectorAll('[data-load]').forEach(b => b.onclick = () => continueSlot(b.dataset.load));
     $('dialog').querySelectorAll('[data-delete]').forEach(b => b.onclick = () => {
       const id = b.dataset.delete;
-      showDialog(`<div class="dialog-header"><h2 id="dialogTitle">告别这段旅程？</h2>${closeButton('dialog')}</div><p class="dialog-subtitle">这个存档将从当前浏览器移除。</p><div class="menu-actions"><button id="confirmDelete" class="danger">删除存档</button><button id="cancelDelete">保留旅程</button></div>`);
+      showDialog(`<div class="dialog-header"><h2 id="dialogTitle">删除此存档？</h2>${closeButton('dialog')}</div><p class="dialog-subtitle">将从当前浏览器删除「${escape(slotTitle(saves.find(slot=>slot.id===id)))}」的存档。</p><div class="menu-actions"><button id="confirmDelete" class="danger">删除存档</button><button id="cancelDelete">取消删除</button></div>`);
       $('cancelDelete').onclick = saveDialog;
       $('confirmDelete').onclick = () => { try { saveStatus=Save.remove(id);saves=saveStatus.slots;saveDialog(); renderStart(); } catch (_) { toast('浏览器未允许修改存储'); } };
     });
-    $('dialog').insertAdjacentHTML('beforeend',`<div class="menu-actions"><button id="exportSaves">导出存档</button><button id="importSaves">导入存档</button><button id="restoreLocalBackup">恢复上次备份</button>${location.protocol==='file:'?'<button id="restoreRecoveredSaves">恢复已找回的 3 个存档</button>':''}</div><input id="saveImportFile" type="file" accept="application/json,.json" hidden>${saveStatus.issues.length?`<p class="preview-warning">${escape(saveStatus.issues.join(' '))}</p>`:''}`);
-    $('exportSaves').onclick=()=>{try{const blob=new Blob([Save.exportText()],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='世脉存档_'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){toast('导出失败：'+e.message);}};
+    $('dialog').insertAdjacentHTML('beforeend',`<div class="menu-actions"><button id="exportSaves">导出全部存档</button><button id="importSaves">导入存档</button><button id="restoreLocalBackup">恢复上次备份</button></div><input id="saveImportFile" type="file" accept="application/json,.json" hidden>${saveStatus.issues.length?`<p class="preview-warning">${escape(saveStatus.issues.join(' '))}</p>`:''}`);
+    $('exportSaves').onclick = () => downloadSaves(() => Save.exportText());
     $('importSaves').onclick=()=>$('saveImportFile').click();
     const imported=()=>{saves=readSaves();renderStart();saveDialog();toast('存档已恢复，原有其他旅程已保留');};
     $('saveImportFile').onchange=async event=>{const file=event.target.files?.[0];if(!file)return;try{Save.importText(await file.text());imported();}catch(e){toast(e.message);}};
     $('restoreLocalBackup').onclick=()=>{try{Save.restore();imported();}catch(e){toast(e.message);}};
-    if($('restoreRecoveredSaves'))$('restoreRecoveredSaves').onclick=()=>{
-      const restore=()=>{try{Save.importText(JSON.stringify(window.CivilRecoveredSaves));imported();}catch(e){toast(e.message);}};
-      if(window.CivilRecoveredSaves){restore();return;}
-      const script=document.createElement('script');script.src='recovery/recovered-saves.js';script.onload=restore;script.onerror=()=>toast('可手动导入 recovery 文件夹中的原始备份。');document.head.append(script);
-    };
   }
   function menuDialog() {
     playing = false; updateHUD();
-    showDialog(`<div class="dialog-header"><div><span class="eyebrow">${escape(state.stage)}</span><h2 id="dialogTitle">${escape(state.name)}</h2></div>${closeButton('dialog')}</div><p class="dialog-subtitle">${date(state.year)} · ${number(state.population)} 位同行者<br>旅程每 30 秒自动保存一次。</p><div class="menu-actions"><button id="resumeGame">${icon('play')}回到山河</button><button id="saveGame">${icon('save')}保存旅程</button><button id="showSaves">${icon('report')}其他存档</button><button id="returnStart">${icon('home')}保存并返回启动页</button></div><p class="seed-note">世界种子 ${state.seed} · 基准时间：1 小时 = 1 世纪</p>`);
+    showDialog(`<div class="dialog-header"><div><span class="eyebrow">${escape(state.stage)}</span><h2 id="dialogTitle">${escape(state.name)}</h2></div>${closeButton('dialog')}</div><p class="dialog-subtitle">${date(state.year)} · ${number(state.population)} 人<br>时间已暂停 · 有进度变化时每 30 秒自动保存</p><div class="menu-actions"><button id="resumeGame">${icon('play')}返回游戏</button><button id="saveGame">${icon('save')}保存游戏</button><button id="showSaves">${icon('report')}管理存档</button><button id="soundToggle" aria-pressed="${soundOn}">音效 · ${soundOn?"开":"关"}</button><button id="returnStart">${icon('home')}保存并返回启动页</button></div><p class="seed-note">世界种子 ${state.seed} · 基准时间：1 小时 = 1 世纪</p>`);
+    $('soundToggle').onclick = ({currentTarget: button}) => {
+      soundOn = !soundOn;
+      CivilResidence.setSound(soundOn);
+      button.setAttribute('aria-pressed', String(soundOn));
+      button.textContent = soundOn ? '音效 · 开' : '音效 · 关';
+      try { localStorage.setItem('civil.sound', soundOn ? 'on' : 'off'); } catch {}
+      if (soundOn) { unlockSound(); cue('seal'); ambienceProfile = ''; }
+    };
     $('resumeGame').onclick = closeDialog;
-    $('saveGame').onclick = () => { persist(); closeDialog(); };
-    $('showSaves').onclick = () => { persist(true); saveDialog(); };
+    $('saveGame').onclick = () => { if (persist()) closeDialog(); };
+    $('showSaves').onclick = () => { if (persist(true)) saveDialog(); else saveFailure(); };
     $('returnStart').onclick = () => {
       if (!persist()) return;
       closeDialog(); inGame = false; playing = false; majorEventVisible=false; closePanel(); cancelPlacement();
+      ambienceProfile = ''; setAmbience(0, 0, 0);
       ['hud', 'mapContext', 'mapControls', 'timeControls', 'onboarding', 'eventPopup', 'importantEventBackdrop'].forEach(id => $(id).classList.add('hidden'));
       renderStart(); CivilResidence.show(false);$('officeButton').classList.add('hidden');document.body.classList.remove('governance-mode');$('startScreen').classList.remove('hidden');
     };
   }
-  function showDialog(html) { $('importantEventBackdrop').classList.add('hidden');$('eventPopup').classList.add('hidden');activePopup=null;majorEventVisible=false; previousFocus = document.activeElement; $('dialog').innerHTML = html; $('dialogBackdrop').classList.remove('hidden'); $('dialog').querySelectorAll('[data-close=dialog]').forEach(b => b.onclick = closeDialog); setTimeout(() => $('dialog').querySelector('input,button')?.focus(), 0); }
+  function showDialog(html) { $('importantEventBackdrop').classList.add('hidden');$('eventPopup').classList.add('hidden');activePopup=null;majorEventVisible=false; previousFocus = document.activeElement; $('dialog').innerHTML = html; $('dialogBackdrop').classList.remove('hidden'); $('dialog').querySelectorAll('[data-close=dialog]').forEach(b => b.onclick = backDialog); setTimeout(() => $('dialog').querySelector('input,button')?.focus(), 0); }
+  function backDialog() {
+    if ($('renameForm') || $('confirmDelete')) return saveDialog();
+    if (inGame && $('exportSaves')) return menuDialog();
+    closeDialog();
+  }
   function closeDialog() { $('dialogBackdrop').classList.add('hidden'); previousFocus?.focus?.();showNextEvent(); }
   function closeButton(type = 'panel') { return `<button class="icon-button" data-close="${type}" title="关闭" aria-label="关闭">${icon('close')}</button>`; }
   function panelHeader(title) { return `<div class="panel-header"><h2>${title}</h2>${closeButton()}</div>`; }
+  function visibleCharters() {
+    const C = CivilCharters;
+    return C.definitions.filter(d => state.charters?.active[d.id] || C.access(state, d).ok);
+  }
+  function pageAvailable(key) {
+    switch (key) {
+      case 'policy': return visibleCharters().length > 0;
+      case 'automation': return state.startMode !== 'governance' && E.automationLevel(state) > 0;
+      case 'cabinet': return state.startMode === 'governance';
+      case 'hostile': return !!(state.neighbors.length || state.hostiles.length || state.statecraft?.history?.length);
+      case 'economy': return CivilEconomy.enabled(state);
+      case 'nobles': return !!S?.nobleOptions(state).length;
+      default: return true;
+    }
+  }
   function governmentNav(active) {
     const links=[['policy','国策'],['reform','制度'],['budget',hasCurrency()?'财政':'安排'],['culture','文化'],['unrest','社会']];
-    if(S?.nobleOptions(state).length)links.push(['nobles','贵族']);
-    return `<nav class="choice-row government-nav" aria-label="政府事务">${links.map(([id,name])=>`<button ${active==='reform'&&id==='budget'?'id="openPublicPlan"':''} data-government="${id}" class="${active===id?'active':''}">${name}</button>`).join('')}</nav>`;
+    links.push(['nobles','贵族']);
+    return `<nav class="choice-row government-nav" aria-label="政府事务">${links.filter(([id])=>pageAvailable(id)).map(([id,name])=>`<button ${active==='reform'&&id==='budget'?'id="openPublicPlan"':''} data-government="${id}" class="${active===id?'active':''}">${name}</button>`).join('')}</nav>`;
   }
   function bindGovernment(el) { el.querySelectorAll('[data-government]').forEach(b=>b.onclick=()=>{panel=b.dataset.government;renderPanel();}); }
   function actionFeedback(result) { toast(result?.message||(result?.ok?'安排已执行':'暂不能执行'));changed();renderPanel(); }
@@ -191,14 +453,15 @@
   function updateGuide() {
     const built = state.buildings.some(b => b.started != null && b.id.startsWith('building-'));
     document.querySelector('.guide-mark').textContent = built ? '02' : '01';
-    $('guideTitle').textContent = state.startMode==='city'?'打理诸城':built ? '建设已开始' : '第一片土地';
-    $('guideText').textContent = state.startMode==='city'?'税务 · 政策 · 委托建设':built ? '▶ 推进时间 · 12× 加速' : '点击土地 → 建设';
+    $('guideTitle').textContent = state.startMode==='city'?'了解各城近况':built ? '查看建设进度' : '第一片农田';
+    $('guideText').textContent = state.startMode==='city'?'报告 · 人口与住房':built ? '点击工地查看进度' : '建设 → 开垦农田';
   }
   function closePanel() { panel = null; $('detailPanel').classList.add('hidden'); document.querySelectorAll('[data-panel]').forEach(b => b.classList.remove('active')); $('onboarding').classList.toggle('hidden', !inGame || guideDismissed || !!placement || !!activePopup); }
-  function openPanel(key) { if (panel === key) return closePanel(); cancelPlacement(); panel = key; selectedProject = null; renderPanel(); }
+  function openPanel(key) { if (!inGame || !pageAvailable(key)) return; if (panel === key) return closePanel(); if(key==='build')buildAnchor=null; cancelPlacement(); panel = key; selectedProject = null; renderPanel(); }
   function renderPanel() {
     if (!panel || !inGame) return;
-    if(state.startMode==='governance'&&['build','automation','war','trade'].includes(panel))panel='cabinet';
+    if (!pageAvailable(panel)) return closePanel();
+    if(state.startMode==='governance'&&['build','war','trade'].includes(panel))panel='cabinet';
     const el = $('detailPanel');
     el.dataset.officePanel=panel;
     unlockSignature = [...E.buildings, ...E.policies].map(d => E.available(state, d).ok ? '1' : '0').join('');
@@ -214,11 +477,12 @@
     el.classList.toggle('atlas-workspace', mapPanel && !atlasPages.includes(panel));
     el.classList.toggle('settlement-panel',state.startMode==='governance'&&panel==='selection'&&selected?.kind==='region'&&world.isExplored(selected.x,selected.y));
     $('onboarding').classList.add('hidden');
-    document.querySelectorAll('[data-panel]').forEach(b => b.classList.toggle('active', b.dataset.panel === panel || b.dataset.panel==='policy'&&['reform','proposals','budget','culture','nobles','unrest'].includes(panel) || b.dataset.panel==='hostile'&&['war','nationEconomy'].includes(panel)));
+    document.querySelectorAll('[data-panel]').forEach(b => b.classList.toggle('active', b.dataset.panel === panel || b.dataset.panel==='build'&&panel==='cityPlanning' || b.dataset.panel==='policy'&&['reform','proposals','budget','culture','nobles','unrest'].includes(panel) || b.dataset.panel==='hostile'&&['war','nationEconomy'].includes(panel)));
     if(panel==='journal')renderJournal(el);
     else if(panel==='officeReport')renderOfficeReport(el);
     else if(panel==='cabinet')renderCabinet(el);
     else if (panel === 'build') renderBuild(el);
+    else if (panel === 'cityPlanning') renderCityPlanning(el);
     else if (panel === 'policy') renderCharters(el);
     else if (panel === 'proposals') renderPolicies(el);
     else if (panel === 'reform') renderReforms(el);
@@ -285,7 +549,13 @@
     const category=d=>['housing','production','civic','defense'].includes(d.category)?d.category:'other';
     const groups=[['housing','居住'],['production','生产'],['civic','公共'],['defense','防御'],['other','其他']].map(([id,name])=>({id,name,items:available.filter(d=>category(d)===id)})).filter(g=>g.items.length);
     const catalog=groups.length>1?groups.map(g=>`<section class="building-group"><h3>${g.name}</h3><div class="project-list">${g.items.map(projectCard).join('')}</div></section>`).join(''):`<div class="project-list">${available.map(projectCard).join('')}</div>`;
-    el.innerHTML=panelHeader('建设')+`<div class="building-search"><label for="buildingSearch">${icon('compass')}</label><input id="buildingSearch" type="search" placeholder="搜索建筑、用途或资源" aria-label="搜索建筑" value="${escape(buildSearch)}"><button id="clearBuildingSearch" type="button" title="清空搜索" aria-label="清空建筑搜索">${icon('close')}</button></div><p id="buildingSearchStatus" class="search-status" aria-live="polite">${words.length?'找到 '+available.length+' 项':''}</p><div class="build-location">${icon('compass')}<span>${buildAnchor?`${land.biome} · ${Math.round(buildAnchor.x)}, ${Math.round(buildAnchor.y)}`:'先点击一处土地'}</span></div>${buildAnchor?'<div class="choice-row"><button id="landDetails">地区</button><button id="landProposal">议案</button></div>':''}<div class="size-options">${[1,2,3].map((s,i)=>`<button data-size="${s}" class="${projectSize===s?'active':''}">${['小型','中型','大型'][i]}</button>`).join('')}</div>${available.length?catalog:'<p class="empty-note">没有匹配的已解锁建筑。</p>'}`;
+    el.innerHTML=panelHeader('建设')+`<div class="building-search"><label for="buildingSearch">${icon('compass')}</label><input id="buildingSearch" type="search" placeholder="搜索建筑、用途或资源" aria-label="搜索建筑" value="${escape(buildSearch)}"><button id="clearBuildingSearch" type="button" title="清空搜索" aria-label="清空建筑搜索">${icon('close')}</button></div><p id="buildingSearchStatus" class="search-status" aria-live="polite">${words.length?'找到 '+available.length+' 项':''}</p><div class="build-location">${icon('compass')}<span>${buildAnchor?`${land.biome} · ${Math.round(buildAnchor.x)}, ${Math.round(buildAnchor.y)}`:'选择建筑后在地图上选址'}</span></div>${buildAnchor?'<div class="choice-row"><button id="landDetails">土地详情</button><button id="landProposal">拟定议案</button></div>':''}<div class="size-options">${[1,2,3].map((s,i)=>`<button data-size="${s}" class="${projectSize===s?'active':''}">${['小型','中型','大型'][i]}</button>`).join('')}</div>${available.length?catalog:'<p class="empty-note">已解锁的建筑中没有匹配项。</p>'}`;
+    const planner=document.createElement('button');
+    planner.className='secondary-button wide';
+    planner.id='openCityPlanning';
+    planner.textContent='设置自动建造目标';
+    planner.onclick=()=>{panel='cityPlanning';renderPanel();};
+    el.querySelector('.build-location').after(planner);
     $('buildingSearch').oninput=e=>{if(e.isComposing)return;buildSearch=e.target.value;const pos=e.target.selectionStart;renderBuild(el);$('buildingSearch').focus();$('buildingSearch').setSelectionRange?.(pos,pos);};
     $('buildingSearch').addEventListener('compositionend',e=>$('buildingSearch').oninput({target:e.target,isComposing:false}));
     el.querySelectorAll('[data-close=panel]').forEach(b=>b.onclick=closePanel);
@@ -295,17 +565,182 @@
     if($('landProposal'))$('landProposal').onclick=()=>{draft={name:'',clauses:[],regions:[nearestRegion(buildAnchor.x,buildAnchor.y).id],target:'all',executor:'community',condition:'always',duration:0};panel='proposals';renderPanel();};
     el.querySelectorAll('[data-size]').forEach(b=>b.onclick=()=>{projectSize=+b.dataset.size;renderPanel();});
     el.querySelectorAll('[data-project]').forEach(b=>b.onclick=()=>{
-      if(!buildAnchor){toast('先点击地图上的土地');return;}
-      const r=E.build(state,b.dataset.project,buildAnchor.x,buildAnchor.y,projectSize);
-      if(!r.ok){toast(r.message);return;}
-      toast('已动工');changed();updateGuide();closePanel();
+      openCityPlanning(b.dataset.project);
     });
+  }
+  let planningCityId=null;
+  function renderCityPlanning(el) {
+    const cities=state.settlements||[];
+    if(!cities.some(c=>c.id===planningCityId))planningCityId=(buildAnchor?nearestRegion(buildAnchor.x,buildAnchor.y)?.id:null)||cities[0]?.id||null;
+    const city=cities.find(c=>c.id===planningCityId)||cities[0];
+    const level=E.automationLevel(state),a=state.automation||{};
+    const targets=(a.targets||[]).filter(t=>city&&t.settlementId===city.id&&t.target>0);
+    const localCount=type=>state.buildings.filter(b=>b.status!=='failed'&&b.type===type&&(b.settlementId===city?.id||(!b.settlementId&&nearestRegion(b.x,b.y)?.id===city?.id))).length;
+    const targetOf=type=>targets.find(t=>t.type===type)?.target||0;
+    const pendingTotal=targets.reduce((sum,t)=>sum+Math.max(0,t.target-localCount(t.type)),0);
+    const available=E.buildings.filter(d=>E.available(state,d).ok&&!E.linearTypes.has(d.id));
+    const category=d=>['housing','production','civic','defense'].includes(d.category)?d.category:'other';
+    const groups=[['housing','居住'],['production','生产'],['civic','公共'],['defense','防御'],['other','其他']].map(([id,name])=>({id,name,items:available.filter(d=>category(d)===id)})).filter(g=>g.items.length);
+    const rowHTML=d=>{
+      const cur=localCount(d.id),goal=targetOf(d.id);
+      return `<div class="project-card" style="cursor:default"><span class="project-icon">${icon(civicIcon(d))}</span><span class="project-main"><span class="project-name">${escape(civicName(d))}<small>现有 ${cur} · 目标 ${goal}</small></span><span class="choice-row" style="margin-top:6px"><button type="button" data-plan-step="${d.id}" data-delta="-1" ${goal<=0?'disabled':''}>−1</button><button type="button" data-plan-step="${d.id}" data-delta="1">＋1</button>${goal>0?`<button type="button" data-plan-clear="${d.id}">清除</button>`:''}</span></span></div>`;
+    };
+    el.innerHTML=panelHeader('自动建造目标')+`<button class="secondary-button wide" id="backToBuild">返回建设</button>${cities.length>1?`<div class="choice-row">${cities.map(c=>`<button type="button" class="${c.id===city?.id?'active':''}" data-plan-city="${escape(c.id)}">${escape(c.name)}</button>`).join('')}</div>`:''}<div class="metrics">${metric('规划种类',targets.length)}${metric('待建数量',pendingTotal)}${metric('自动建设',level?(a.enabled?'已开启':'未开启'):'未解锁')}</div>${level?`<button class="project-card" id="toggleAutoFromPlan"><span class="project-main project-name">自动建设按目标施工<i class="switch ${a.enabled?'on':''}"></i></span></button>`:'<p class="empty-note">议事屋建成后开启自动建设；现在可提前设定目标，解锁后将优先建造。</p>'}${targets.length?`<p class="section-label">当前目标 · ${escape(city?.name||'')}</p><div class="project-list">${targets.map(t=>{const d=E.buildings.find(b=>b.id===t.type);return d?rowHTML(d):'';}).join('')}</div>`:''}${groups.map(g=>`<section class="building-group"><h3>${g.name}</h3><div class="project-list">${g.items.map(rowHTML).join('')}</div></section>`).join('')}`;
+    $('backToBuild').onclick=()=>{panel='build';renderPanel();};
+    el.querySelectorAll('[data-plan-city]').forEach(b=>b.onclick=()=>{planningCityId=b.dataset.planCity;renderPanel();});
+    if($('toggleAutoFromPlan'))$('toggleAutoFromPlan').onclick=()=>{const r=E.setAutomation(state,'enabled',!state.automation.enabled);if(!r.ok)toast(r.message);changed();renderPanel();};
+    el.querySelectorAll('[data-plan-step]').forEach(b=>b.onclick=()=>{
+      if(!city)return;
+      const type=b.dataset.planStep,delta=+b.dataset.delta;
+      const cur=localCount(type),prev=targetOf(type);
+      const next=delta>0?Math.max(cur+1,prev+1):Math.max(0,prev-1);
+      const r=E.setAutomationTarget(state,city.id,type,next);
+      if(!r.ok){toast(r.message);return;}
+      changed();renderPanel();
+    });
+    el.querySelectorAll('[data-plan-clear]').forEach(b=>b.onclick=()=>{
+      if(!city)return;
+      E.setAutomationTarget(state,city.id,b.dataset.planClear,0);
+      changed();renderPanel();
+    });
+  }
+  function buildingYield(d,size,site) {
+    if(E.linearTypes.has(d.id))return escape(civicDescription(d));
+    const parts=[], rates=[];
+    if(d.housing)parts.push('住房 +'+number(d.housing*size)+' 人');
+    const capacity={granary:2000,warehouse:1500,storehouse:350}[d.id];
+    if(capacity)parts.push((d.id==='granary'?'粮食仓容':'各类仓容')+' +'+number(capacity*size));
+    let factor=1;
+    if(site){
+      if(['farm','estate'].includes(d.id))factor=world.sample(site.x,site.y).foodFactor||1;
+      if(d.id==='lumber')factor=Math.min(1,Math.max(0,E.forestRemaining(state,site.x,site.y)/24));
+      if(CivilMinerals.mapping[d.id])factor=CivilMinerals.factor(state,{...site,type:d.id});
+    }
+    const out={...d.output};
+    for(const k of ['food','wood','stone','treasury'])if(d[k+'Rate'])out[k]=d[k+'Rate'];
+    for(const [k,v] of Object.entries(d.input||{}))rates.push(resourceNames[k]+' −'+number(v*size*factor,2));
+    for(const [k,v] of Object.entries(out))rates.push(resourceNames[k]+' +'+number(v*size*factor,2));
+    if(rates.length)parts.push((site?'当地基础年产':'基础年产')+' · '+rates.join(' / '));
+    if(d.productivity)parts.push('生产力 +'+number(d.productivity*size,1));
+    if(d.admin)parts.push('行政能力 +'+number(d.admin*size,1));
+    return escape(parts.join(' · ')||civicDescription(d));
   }
   function projectCard(d) {
     const access = E.available(state, d);
     const cost=E.constructionCosts(state,d,projectSize,buildAnchor?.x,buildAnchor?.y);
-    return `<button class="project-card" data-project="${d.id}" title="${escape(civicDescription(d))}" ${access.ok?'':'disabled'}><span class="project-icon">${icon(civicIcon(d))}</span><span class="project-main"><span class="project-name">${escape(civicName(d))}<small>${number(d.years*(projectSize>1?1.25:1)*(buildAnchor?world.sample(buildAnchor.x,buildAnchor.y).buildCost||1:1),1)} 年</small></span>${costsHTML(cost)}${E.craftProducts[d.id]?`<span class="craft-products">${E.craftProducts[d.id].map(escape).join(' · ')}</span>`:''}</span></button>`;
+    return `<button class="project-card" data-project="${d.id}" title="${escape(civicDescription(d))}" ${access.ok?'':'disabled'}><span class="project-icon">${icon(civicIcon(d))}</span><span class="project-main"><span class="project-name">${escape(civicName(d))}<small>${E.linearTypes.has(d.id)?'线路':number(2*E.constructionYears(state,d,projectSize,buildAnchor?.x,buildAnchor?.y)*E.constructionTimeFactor(state.knowledge),1)+' 年'}</small></span><span class="yield-line">${buildingYield(d,projectSize,buildAnchor)}</span>${E.linearTypes.has(d.id)?'':costsHTML(cost)}${E.craftProducts[d.id]?`<span class="craft-products">${E.craftProducts[d.id].map(escape).join(' · ')}</span>`:''}</span></button>`;
   }
+  function openCityPlanning(type) {
+    if(state.startMode==='governance')return;
+    const choices=E.buildings.filter(d=>E.available(state,d).ok);
+    $('planningType').innerHTML=choices.map(d=>`<option value="${d.id}">${escape(civicName(d))}</option>`).join('');
+    $('planningType').value=type||choices[0]?.id||'';
+    $('planningSize').value=projectSize;
+    $('planningPan').setAttribute('aria-pressed','false');
+    const single=!!buildAnchor&&!E.linearTypes.has(type);
+    placement={type:'planning',strokes:[],anchor:null,single};
+    if(single)placement.strokes.push([{type,...buildAnchor,size:projectSize}]);
+    closePanel();
+    $('onboarding').classList.add('hidden');
+    $('planningBar').classList.remove('hidden');
+    if(buildAnchor)world.centerOn(buildAnchor.x,buildAnchor.y);
+    if(world.view.zoom<1.1)world.setZoom(1.45);
+    world.setMode('planning');
+    refreshPlanning();
+  }
+
+  function refreshPlanning(candidate=[]) {
+    if(placement?.type!=='planning')return;
+    const type=$('planningType').value;
+    const linear=E.linearTypes.has(type);
+    const entries=placement.strokes.flat(), all=[...entries,...candidate];
+    const planned=E.roundPlanningPaths(all);
+    const quote=planned.length?E.constructionPlanPreview(state,planned):null;
+    const tail=entries.findLast(entry=>entry.type===type)?.segment?.to;
+    $('planningSizeLabel').classList.toggle('hidden',linear);
+    const panning=$('planningPan').getAttribute('aria-pressed')==='true';
+    $('planningPan').textContent=panning?'继续选址':'移动地图';
+    $('planningCancel').textContent=entries.length||placement.anchor?'放弃规划':'退出选址';
+    $('planningBar').querySelector('strong').textContent=placement.single?'单体建设':'批量建设';
+    $('planningUndo').hidden=placement.single;
+    $('planningCancel').textContent=placement.single?'返回建设':$('planningCancel').textContent;
+    $('planningInstructions').textContent=panning?'正在移动地图，已选位置保留。':placement.single?'已选 1 处 · 可更换位置':linear
+      ? (tail?'从末端继续拖拽或点击延伸，转角自动铺成弧线。':`${E.watersideSpec(type)?'从河岸起笔。':''}拖拽铺设线路，也可依次点击起点和终点。`)
+      : '可连续选址，确认开工后扣除材料。';
+    const preview=planned.length===1?planned[0]:null;
+    const definition=E.buildings.find(d=>d.id===(preview?.type||type));
+    const benefit=buildingYield(definition,preview?.size||+$('planningSize').value,preview);
+    $('planningStatus').innerHTML=quote?.ok
+      ? `<div>${planned.length} 项 · ${number(quote.years,1)} 年${planned.length>1?" · 同批完工":""}</div>${costsHTML(quote.cost)}${quote.affordable?'':'<small>材料不足</small>'}`
+      : escape(quote?.message||(placement.anchor?'已选起点，等待终点。':''));
+    $('planningStatus').insertAdjacentHTML('beforeend','<div class="yield-line">'+(preview?'':'当前建筑 · ')+benefit+'</div>');
+    $('planningUndo').disabled=!entries.length&&!placement.anchor;
+    $('planningConfirm').disabled=!!candidate.length||!quote?.ok||!quote.affordable;
+    world.setPlanPreview(quote?.ok?quote.buildings:planned,E.roundPlanningPaths(entries).length,quote?.ok,placement.anchor||tail);
+  }
+
+  function updatePlanningDraft(start,end,commit) {
+    if(placement?.type!=='planning')return;
+    const type=$('planningType').value;
+    const linear=E.linearTypes.has(type);
+    const tail=placement.strokes.flat().findLast(entry=>entry.type===type)?.segment?.to;
+    const origin=tail||placement.anchor||start;
+    const candidate=linear?E.planningPath(type,origin,end):[{type,x:end.x,y:end.y,size:+$('planningSize').value}];
+    if(placement.single){
+      if(commit){placement.strokes=[candidate];refreshPlanning();}
+      return;
+    }
+    if(!commit){refreshPlanning(candidate);return;}
+    if(!candidate.length) {
+      if(linear&&!tail)placement.anchor=origin;
+      refreshPlanning();
+      return;
+    }
+    const quote=E.constructionPlanPreview(state,E.roundPlanningPaths([...placement.strokes.flat(),...candidate]));
+    if(!quote.ok){refreshPlanning();toast(quote.message);return;}
+    placement.strokes.push(candidate);
+    placement.anchor=null;
+    refreshPlanning();
+  }
+
+  function updatePlanningChoice(){
+    placement.anchor=null;
+    const type=$('planningType').value;
+    if(placement.single){
+      if(E.linearTypes.has(type)){placement.single=false;placement.strokes=[];}
+      else Object.assign(placement.strokes[0][0],{type,size:+$('planningSize').value});
+    }
+    refreshPlanning();
+  }
+  $('planningType').onchange=updatePlanningChoice;
+  $('planningSize').onchange=updatePlanningChoice;
+  $('planningUndo').onclick=()=>{
+    if(placement.anchor)placement.anchor=null;
+    else placement.strokes.pop();
+    refreshPlanning();
+  };
+  $('planningPan').onclick=event=>{
+    const panning=event.currentTarget.getAttribute('aria-pressed')!=='true';
+    event.currentTarget.setAttribute('aria-pressed',String(panning));
+    world.setMode(panning?'planning-pan':'planning');
+    refreshPlanning();
+  };
+  function leavePlacement(){
+    const kind=placement?.type;
+    cancelPlacement();
+    if(kind==='planning'||kind==='explore'){
+      panel=kind==='planning'?'build':'exploration';
+      renderPanel();
+    }else if(!panel)closePanel();
+  }
+  $('planningCancel').onclick=leavePlacement;
+  $('planningConfirm').onclick=()=>{
+    const result=E.buildPlan(state,E.roundPlanningPaths(placement.strokes.flat()));
+    if(!result.ok){refreshPlanning();toast(result.message);return;}
+    constructionCue(result);
+    cancelPlacement();changed();updateGuide();closePanel();toast(result.message);
+  };
+
   function beginPlacement(type, size = 1) {
     if(state.startMode==='governance')return openPanel('cabinet');
     const definition = E.buildings.find(d => d.id === type);
@@ -322,14 +757,16 @@
     $('settlementForm').onsubmit=e=>{e.preventDefault();const r=E.settle(state,x,y,$('settlementNameInput').value);if(!r.ok){$('settlementError').textContent=r.message;return;}closeDialog();cancelPlacement();changed();closePanel();toast(r.message);};
     setTimeout(()=>$('settlementNameInput')?.select(),40);
   }
-  function cancelPlacement() { placement = null; world.setMode(null); $('placementBar').classList.add('hidden'); }
+  function cancelPlacement() { placement = null; world.setMode(null); world.setPlanPreview([]); $('placementBar').classList.add('hidden'); $('planningBar').classList.add('hidden'); }
   function renderPolicies(el) {
     const options=E.proposalOptions(state),proposals=state.proposals.filter(p=>p.clauses.every(id=>options.clauses.some(c=>c.id===id)));
     if(!draft&&proposals.length)draft=JSON.parse(JSON.stringify(proposals[0]));
     renderPolicyEditor(el);
     const nodes=[...el.childNodes],heading=panelHeader('地方条例')+governmentNav('proposals'),layout=document.createElement('div');layout.className='policy-layout';
     const sidebar=document.createElement('nav');sidebar.className='policy-sidebar';sidebar.setAttribute('aria-label','议案列表');
-    sidebar.innerHTML=`<button class="new-policy" id="workspaceNew">＋ 新议案</button><span class="list-caption">现有议案 · ${proposals.length}</span>${proposals.map(p=>`<button class="policy-select ${draft?.id===p.id?'active':''}" data-workspace-policy="${escape(p.id)}"><span>${escape(p.name)}</span><small>${p.active?'执行中':'已暂停'} · ${number(p.coverage)}%</small></button>`).join('')||'<p class="empty-note">尚无议案</p>'}`;
+    const synergies=E.policySynergies?E.policySynergies(state):[];
+    const activeSynergies=synergies.filter(s=>s.active);
+    sidebar.innerHTML=`<button class="new-policy" id="workspaceNew">＋ 新议案</button><span class="list-caption">现有议案 · ${proposals.length}</span>${proposals.map(p=>`<button class="policy-select ${draft?.id===p.id?'active':''}" data-workspace-policy="${escape(p.id)}"><span>${escape(p.name)}</span><small>${p.active?'执行中':'已暂停'} · ${number(p.coverage)}%</small></button>`).join('')||'<p class="empty-note">尚无议案</p>'}<span class="list-caption">政策政纲 · ${activeSynergies.length}/${synergies.length}</span>${synergies.map(s=>`<div class="policy-select" style="cursor:default;opacity:${s.active?1:.62}"><span>${escape(s.name)} ${s.active?(s.strength>=1?'(满额)':'(生效)'):`(${s.matched.length}/3)`}</span><small>${escape(s.clauseNames.join(' + '))}</small><small>${escape(s.desc)}</small></div>`).join('')}`;
     const editor=document.createElement('div');editor.className='policy-editor';nodes.forEach(n=>editor.append(n));editor.querySelector('.panel-header')?.remove();
     if(draft){
       const tabs=document.createElement('nav');tabs.className='editor-tabs';tabs.innerHTML=`<button data-workspace-tab="design" class="${policyWorkspaceTab==='design'?'active':''}">政策内容</button><button data-workspace-tab="effects" class="${policyWorkspaceTab==='effects'?'active':''}" ${!draft.id?'disabled':''}>实施效果</button>`;editor.prepend(tabs);
@@ -379,7 +816,7 @@
     el.querySelectorAll('[data-clause]').forEach(b=>b.onclick=()=>{remember();const id=b.dataset.clause;if(draft.clauses.includes(id))draft.clauses=draft.clauses.filter(c=>c!==id);else if(draft.clauses.length<E.MAX_POLICY_CLAUSES)draft.clauses.push(id);else toast(`最多 ${E.MAX_POLICY_CLAUSES} 项条款`);const scroll=el.scrollTop;renderPanel();el.scrollTop=scroll;});
     refreshProposalEstimate();
     $('cancelDraft').onclick=()=>{draft=null;renderPanel();};
-    $('proposalForm').onsubmit=e=>{e.preventDefault();remember();const result=E.draftPolicy(state,draft);if(!result.ok){toast(result.message);return;}draft=JSON.parse(JSON.stringify(state.proposals.find(p=>p.id===result.proposalId)));changed();renderPanel();};
+    $('proposalForm').onsubmit=e=>{e.preventDefault();remember();const result=E.draftPolicy(state,draft);if(!result.ok){toast(result.message);return;}cue('seal');draft=JSON.parse(JSON.stringify(state.proposals.find(p=>p.id===result.proposalId)));changed();renderPanel();};
   }
   function refreshProposalEstimate(){
     if(!draft||!$('proposalEstimate'))return;
@@ -423,6 +860,7 @@
       const side=key=>Object.entries(plan[key]).map(([k,rate])=>`<span>${icon(resourceIcons[k])}${escape(resourceNames[k])}<b>${number(rate,1)}</b></span>`).join('')||'<span class="ledger-empty">未拟定</span>';
       return `<article class="nation-card dossier ${selected?.nationId===n.id?'selected':''}" style="--nation-color:${escape(n.color||'#b7c995')}">
         <header class="dossier-head"><span class="dossier-flag" aria-hidden="true"></span><div><button class="nation-name" data-nation-center="${n.id}">${escape(n.name)}${icon('compass')}</button><span class="dossier-bearing">${bearingName(dx,dy)}方 · ${km(Math.hypot(dx,dy))}</span></div><span class="trade-state ${status[1]}">${status[0]}</span></header>
+        ${n.tradeResponse?`<p class="policy-note">${escape(n.tradeResponse.cause)}。当前对方关税 ${number(E.tradeTariffs(state,n).foreign*100,1)}% · 公共支出目标 ${number((n.policyTransitions?.spending?.to??n.strategy.spending)*100,1)}%</p>`:''}
         ${ribbons?`<div class="nation-status">${ribbons}</div>`:''}
         <div class="dossier-gauges">${gauge('关系',n.relation,'relation')}${gauge('边境紧张',n.tension,'tension')}</div>
         <dl class="dossier-figures"><div><dt>人口</dt><dd>${number(n.population)}</dd></div><div><dt>城镇</dt><dd>${n.cities?.length||1}</dd></div><div><dt>经济规模</dt><dd>${number(n.economy)}</dd></div><div><dt>人口年增</dt><dd>${number((n.development?.last.populationGrowth||0)*100,1)}%</dd></div></dl>
@@ -466,24 +904,104 @@
     if(n.strategy&&CivilStatecraft.currencyShare(n)>=.6)el.insertAdjacentHTML('beforeend',`<section class="feedback-card"><h3>经济政策</h3><div class="metrics">${metric('公共支出',number(n.strategy.spending*100,1),'%')}${metric('利率',number(n.strategy.interest*100,1),'%')}${metric('信贷',number(n.strategy.credit*100,1),'%')}</div></section>`);
     $('nationEconomyBack').onclick=()=>openPanel('hostile');
   }
+  function recruitmentDialog(){
+    const q=CivilWarfare.itemSummary(state);
+    const counts=q.units.reduce((totals,u)=>(totals[u.type]=(totals[u.type]||0)+1,totals),{});
+    const inventory=[...q.equipment,q.horses];
+    showDialog(`<div class="dialog-header"><h2>兵种招募</h2>${closeButton('dialog')}</div>
+      <div class="metrics">${metric('可用兵员',number(q.available),'人')}${metric('骑士名额',`${q.knights} / ${q.knightLimit}`)}</div>
+      <div class="stock-list recruitment-stock">${inventory.map(item=>`<article class="stock-card"><header><strong>${escape(item.name)}</strong><span>${number(item.stock,2)}</span></header><div class="stock-flows"><span>产出 +${number(item.rate,3)}/年</span></div></article>`).join('')}</div>
+      <form id="recruitmentForm" class="feedback-card">
+        <div class="choice-row"><label for="recruitType">兵种</label><select id="recruitType">${q.recruits.map(d=>`<option value="${d.id}">${escape(d.name)} · ${counts[d.id]||0} 人</option>`).join('')}</select></div>
+        <p id="recruitStats"></p>
+        <div class="choice-row"><label for="recruitMaterial">装备</label><select id="recruitMaterial"></select></div>
+        <div class="choice-row"><label for="recruitCount">人数</label><input id="recruitCount" type="number" min="1" step="1" value="1" required></div>
+        <p id="recruitStatus" aria-live="polite"></p><button id="recruitSubmit" class="primary-button wide">招募</button>
+      </form>`);
+    const type=$('recruitType'),material=$('recruitMaterial'),count=$('recruitCount'),submit=$('recruitSubmit'),status=$('recruitStatus');
+    const definition=()=>q.recruits.find(d=>d.id===type.value);
+    const refreshLimit=()=>{
+      const option=definition().options.find(e=>e.material===material.value);
+      count.max=Math.max(1,option.max);
+      count.disabled=!option.max;
+      submit.disabled=!option.max;
+      status.textContent=option.reason||`可招募 ${option.max} 人`;
+    };
+    const refreshType=()=>{
+      const d=definition();
+      $('recruitStats').textContent=`攻击 ${d.attack} · 防御 ${d.defense} · 闪避 ${number(d.speed*100)}% · ${d.range?'远程':'近战'} · 消耗 ${d.weaponName} × ${d.cost||1}${d.horse?'、马匹 × 1':''}`;
+      material.innerHTML=d.options.map(e=>`<option value="${e.material}">${escape(e.name)} · ${number(e.stock,2)}</option>`).join('');
+      material.value=(d.options.find(e=>e.max)||d.options[0]).material;
+      count.value=1;
+      refreshLimit();
+    };
+    type.onchange=refreshType;
+    material.onchange=refreshLimit;
+    $('recruitmentForm').onsubmit=e=>{
+      e.preventDefault();
+      const result=CivilWarfare.recruitUnit(state,type.value,count.valueAsNumber,material.value);
+      if(!result.ok){status.textContent=result.message;return;}
+      closeDialog();actionFeedback(result);
+    };
+    refreshType();
+  }
+  /* 全屏战场：交战触发后脱离主地图，布阵并观战，结果写回战争系统 */
+  let battlefield=null;
+  function openBattlefield(id){
+    if(battlefield||!window.CivilBattleScreen)return false;
+    const setup=CivilWarfare.fieldBattle(state,id);
+    if(!setup)return false;
+    closeDialog();closePanel();cancelPlacement();
+    const host=document.createElement('div');host.id='battlefield';document.body.append(host);
+    const api=CivilBattleScreen.mount({container:host,seed:setup.seed,title:setup.title,terrain:setup.terrain,
+      roster:setup.roster,enemy:setup.enemy,menPerUnit:setup.menPerUnit,
+      onResult(outcome){
+        const result=CivilWarfare.resolveObservedBattle(state,id,outcome);
+        api.destroy();host.remove();battlefield=null;lastFrame=0;
+        persist(true);actionFeedback(result);
+      }});
+    battlefield={id,api};
+    return true;
+  }
+  function battleDialog(id){
+    const war=state.warfare.wars.find(w=>w.nationId===id),frames=war?.lastBattle?.frames||[];
+    showDialog(`<div class="dialog-header"><div><span class="eyebrow">战场观测</span><h2>可观测交战模拟</h2></div>${closeButton('dialog')}</div><div id="battleBoard" style="position:relative;height:300px;background:#183226;border-radius:14px;overflow:hidden"></div><p id="battleEvent" class="panel-copy">战斗回放</p><button id="resolveBattle" class="primary-button wide">确认战斗结果</button>`);
+    const board=$('battleBoard');let frame=0;
+    const draw=()=>{board.innerHTML='';for(const u of frames[frame]||[]){const e=document.createElement('i');e.style.cssText=`position:absolute;width:14px;height:14px;border-radius:50%;background:${u.side==='player'?'#c7d99a':'#c98268'};left:${u.x/8*94+3}%;top:${u.y/9*88+5}%;opacity:${u.men>0?.95:.15}`;e.title=`${u.name||(u.side==='player'?'本国分队':'敌军分队')} · ${Math.ceil(u.men)}人`;board.append(e);}};draw();const timer=setInterval(()=>{if(!document.body.contains(board)){clearInterval(timer);return;}frame=(frame+1)%Math.max(1,frames.length);draw();},120);
+    $('resolveBattle').onclick=()=>{const result=CivilWarfare.resolveObservedBattle(state,id);closeDialog();actionFeedback(result);};
+  }
   function renderWar(el) {
     const military=E.warSummary?.(state);
     if(!military){el.innerHTML=panelHeader('国防');return;}
     const wars=military.wars||[],cost={food:military.foodCost,wood:military.woodCost,iron:military.ironCost,...(hasCurrency()?{treasury:military.treasuryCost}:{})};
     const costText=Object.entries(cost).filter(([,n])=>n>0).map(([key,n])=>`<span>${icon(resourceIcons[key])}${number(n,1)}<small>/年</small></span>`).join('');
-    el.innerHTML=panelHeader('国防与战争')+`<div class="choice-row"><button id="backDiplomacy">${icon('compass')}外交</button></div><div class="metrics">${metric('动员士兵',number(military.soldiers),'人')}${metric('战争支持',number(military.support),'%')}${metric('补给',number(military.supply*100),'%')}${metric('厌战',number(military.weariness),'%')}</div><div class="mobilization-options">${military.levels.map(l=>`<button data-mobilize="${l.id}" aria-pressed="${military.level===l.id}" class="${military.level===l.id?'active':''}" ${!military.available||l.id==='none'&&wars.length?'disabled':''}><strong>${escape(l.name)}</strong><span>${number(l.fraction*100,1)}% 人口</span></button>`).join('')}</div>${costText?`<div class="military-costs">${costText}</div><p class="policy-drawback">劳力减少 ${number(military.laborPenalty*100,1)}%${wars.length?' · 交战期间商路中断':''}</p>`:''}${wars.map(w=>`<article class="war-card"><div class="war-heading"><h3>${escape(w.name)}</h3><span>交战 ${number(state.elapsed-w.started,1)} 年</span></div><div class="metrics">${metric('战局',signed(w.score))}${metric('交战胜率',number(w.probability*100),'%')}${metric('对方兵力',number(w.enemySoldiers),'人')}${metric('下次交战',number(Math.max(0,w.nextBattle-state.elapsed),1),'年后')}</div><div class="war-objectives"><p>本国：${escape(w.goalLabel)}</p><p>对方：${escape(w.enemyGoalLabel)}</p>${!w.aggressor&&!w.goalChosen&&!w.lastBattle?`<button class="primary-button wide" data-defense-goal="${w.nationId}">确定应战目标</button>`:''}</div><div class="war-running-cost">平民损失 ${number(w.civilianLosses||0)} · 对方平民 ${number(w.enemyCivilianLosses||0)}<br>累计阵亡 ${number(w.losses)} · 耗粮 ${number(w.costs?.food,1)}${hasCurrency()?' · 军费 '+number(w.costs?.treasury,1):''}</div>${w.lastBattle?`<div class="battle-result ${w.lastBattle.won?'battle-won':'battle-lost'}"><strong>${w.lastBattle.won?'上次获胜':'上次失利'}</strong><span>阵亡 ${number(w.lastBattle.losses)} · 对方 ${number(w.lastBattle.enemyLosses)}</span></div>`:''}<p class="section-label">谈判</p><div class="peace-offers">${w.offers.map(o=>`<article><button data-peace="${o.id}" data-war-nation="${w.nationId}" ${!o.accepted||Object.entries(o.cost||{}).some(([key,value])=>state.resources[key]<value)?'disabled':''} title="${!o.accepted?'对方暂不接受':Object.entries(o.cost||{}).some(([key,value])=>state.resources[key]<value)?'储备不足':''}"><span>${escape(o.name)}</span>${costsHTML(o.cost)}${icon('arrow')}</button>${o.drawback?`<p class="policy-drawback">${escape(o.drawback)}</p>`:''}</article>`).join('')}</div></article>`).join('')}${!wars.length?'<div class="peace-state">没有正在进行的战争</div>':''}<section class="feedback-card"><h3>累计军务</h3><div class="metrics">${metric('耗粮',number(military.totals.food,1))}${metric('木材',number(military.totals.wood,1))}${hasCurrency()?metric('军费',number(military.totals.treasury,1)):''}${metric('阵亡',number(military.totals.losses),'人')}</div></section>${military.history.slice(0,3).map(h=>`<article class="feedback-card"><strong>${escape(h.name)} · ${escape(h.terms)}</strong><p>阵亡 ${number(h.losses)} · 对方 ${number(h.enemyLosses)} · 耗粮 ${number(h.costs?.food,1)}</p></article>`).join('')}`;
+    el.innerHTML=panelHeader('国防与战争')+`<div class="choice-row"><button id="backDiplomacy">${icon('compass')}外交</button></div><div class="metrics">${metric('动员士兵',number(military.soldiers),'人')}${metric('战争支持',number(military.support),'%')}${metric('补给',number(military.supply*100),'%')}${metric('厌战',number(military.weariness),'%')}</div><div class="mobilization-options">${military.levels.map(l=>`<button data-mobilize="${l.id}" aria-pressed="${military.level===l.id}" class="${military.level===l.id?'active':''}" ${!military.available||l.id==='none'&&wars.length?'disabled':''}><strong>${escape(l.name)}</strong><span>${number(l.fraction*100,1)}% 人口</span></button>`).join('')}</div>${costText?`<div class="military-costs">${costText}</div><p class="policy-drawback">劳力减少 ${number(military.laborPenalty*100,1)}%${wars.length?' · 交战期间商路中断':''}</p>`:''}${wars.map(w=>`<article class="war-card"><div class="war-heading"><h3>${escape(w.name)}</h3><span>交战 ${number(state.elapsed-w.started,1)} 年</span></div><button class="primary-button wide war-start" data-start-engagement="${w.nationId}">开战</button><div class="metrics">${metric('战局',signed(w.score))}${metric('交战胜率',number(w.probability*100),'%')}${metric('对方兵力',number(w.enemySoldiers),'人')}${metric('下次交战',number(Math.max(0,w.nextBattle-state.elapsed),1),'年后')}</div><div class="war-objectives"><p>战争背景：${escape(w.reason||'边境冲突')}</p><p>本国：${escape(w.goalLabel)}</p><p>对方：${escape(w.enemyGoalLabel)}</p>${w.lastBattle?.frames?.length?`<button class="primary-button wide" data-battle-view="${w.nationId}">观看上次交战</button>`:``}${!w.aggressor&&!w.goalChosen&&!w.lastBattle?`<button class="primary-button wide" data-defense-goal="${w.nationId}">确定应战目标</button>`:''}</div><div class="war-running-cost">平民损失 ${number(w.civilianLosses||0)} · 对方平民 ${number(w.enemyCivilianLosses||0)}<br>累计阵亡 ${number(w.losses)} · 耗粮 ${number(w.costs?.food,1)}${hasCurrency()?' · 军费 '+number(w.costs?.treasury,1):''}</div>${w.lastBattle?`<div class="battle-result ${w.lastBattle.won?'battle-won':'battle-lost'}"><strong>${w.lastBattle.won?'上次获胜':'上次失利'}</strong><span>阵亡 ${number(w.lastBattle.losses)} · 对方 ${number(w.lastBattle.enemyLosses)}${w.lastBattle.garrison?' · 驻军参战 '+number(w.lastBattle.garrison)+' 人':''}</span>${w.lastBattle.reward?`<small>${escape(w.lastBattle.reward)}</small>`:''}${w.lastBattle.damage?`<small>${escape(w.lastBattle.damage)}</small>`:''}</div>`:''}<p class="section-label">谈判</p><div class="peace-offers">${w.offers.map(o=>`<article><button data-peace="${o.id}" data-war-nation="${w.nationId}" ${!o.accepted||Object.entries(o.cost||{}).some(([key,value])=>state.resources[key]<value)?'disabled':''} title="${!o.accepted?'对方暂不接受':Object.entries(o.cost||{}).some(([key,value])=>state.resources[key]<value)?'储备不足':''}"><span>${escape(o.name)}</span>${costsHTML(o.cost)}${icon('arrow')}</button>${o.drawback?`<p class="policy-drawback">${escape(o.drawback)}</p>`:''}</article>`).join('')}</div></article>`).join('')}${!wars.length?'<div class="peace-state">没有正在进行的战争</div>':''}<section class="feedback-card"><h3>累计军务</h3><div class="metrics">${metric('耗粮',number(military.totals.food,1))}${metric('木材',number(military.totals.wood,1))}${hasCurrency()?metric('军费',number(military.totals.treasury,1)):''}${metric('阵亡',number(military.totals.losses),'人')}</div></section>${military.history.slice(0,3).map(h=>`<article class="feedback-card"><strong>${escape(h.name)} · ${escape(h.terms)}</strong><p>阵亡 ${number(h.losses)} · 对方 ${number(h.enemyLosses)} · 耗粮 ${number(h.costs?.food,1)}</p></article>`).join('')}`;
     $('backDiplomacy').onclick=()=>{panel='hostile';renderPanel();};
     el.querySelector('.mobilization-options').insertAdjacentHTML('afterend',`<section class="feedback-card"><label for="mobilizationRatio">动员目标 ${number(military.mobilizationRatio*100,1)}%</label><input id="mobilizationRatio" type="range" min="0" max="10" step="1" value="${military.mobilizationRatio*100}"><div class="choice-row"><button data-army-law="professional" class="${military.productionLaw==='professional'?'active':''}">脱产军役</button><button data-army-law="militia" class="${military.productionLaw==='militia'?'active':''}">军民合役</button></div><p class="policy-drawback">过度动员减少产出并加剧外交敌意；军民合役保留部分生产，胜率降低。</p></section>`);
     el.querySelector('#mobilizationRatio').onchange=e=>actionFeedback(CivilWarfare.setMobilization(state,+e.target.value/100));
     el.querySelectorAll('[data-army-law]').forEach(b=>b.onclick=()=>actionFeedback(CivilWarfare.setProductionLaw(state,b.dataset.armyLaw)));
     el.querySelectorAll('[data-mobilize]').forEach(b=>b.onclick=()=>actionFeedback(E.mobilize(state,b.dataset.mobilize)));
+    el.querySelector('.mobilization-options').insertAdjacentHTML('afterend','<button id="openRecruitment" class="primary-button wide">兵种招募</button>');
+    $('openRecruitment').onclick=recruitmentDialog;
+    el.querySelectorAll('[data-start-engagement]').forEach(button=>button.onclick=()=>{
+      const id=button.dataset.startEngagement;
+      const result=CivilWarfare.startEngagement(state,id);
+      if(!result.ok){toast(result.message);return;}
+      changed();
+      if(!openBattlefield(id))battleDialog(id);
+    });
     el.querySelectorAll('[data-defense-goal]').forEach(b=>b.onclick=()=>warGoalDialog(b.dataset.defenseGoal,true));
+    el.querySelectorAll('[data-battle-view]').forEach(b=>b.onclick=()=>battleDialog(b.dataset.battleView));
+    if(CivilWarfare.battleStatus(state).active){
+      const active=CivilWarfare.battleStatus(state).warId;
+      if(!openBattlefield(active))battleDialog(active);
+    }
     el.querySelectorAll('[data-peace]').forEach(b=>b.onclick=()=>actionFeedback(E.negotiate(state,b.dataset.warNation,b.dataset.peace)));
   }
   function beginExploration() {
     closePanel();placement={type:'explore'};world.setMode('explore');
     $('placementBar').classList.remove('hidden');$('onboarding').classList.add('hidden');
-    $('placementText').textContent='点击已知边缘 · 探索需要数年';
+    $('placementText').textContent='选择已探索区域的边缘 · 探索需数年';
     if(world.view.zoom>.95)world.setZoom(.75);
   }
   function renderExploration(el) {
@@ -499,7 +1017,7 @@
   }
   function charterEffectsHTML(fx){
     const C=CivilCharters,rate=['treasury','knowledge','migration'];
-    return Object.entries(fx||{}).filter(([,v])=>Math.abs(v)>.004).map(([k,v])=>{const pct=C.percentKeys.has(k),val=pct?v*100:v;return `<span class="${val>=0?'gain':'loss'}">${escape(C.labels[k]||k)}<b>${signed(val)}${pct?'%':rate.includes(k)?'/年':''}</b></span>`;}).join('')||'<span class="charter-none">效力尚未显现</span>';
+    return Object.entries(fx||{}).filter(([,v])=>Math.abs(v)>.004).map(([k,v])=>{const pct=C.percentKeys.has(k),val=pct?v*100:v;return `<span class="${val>=0?'gain':'loss'}">${escape(k==='stability'?'信任目标':C.labels[k]||k)}<b>${signed(val)}${pct?'%':rate.includes(k)?'/年':''}</b></span>`;}).join('')||'<span class="charter-none">效力尚未显现</span>';
   }
   const roundCost=cost=>Object.fromEntries(Object.entries(cost||{}).filter(([,v])=>v>.05).map(([k,v])=>[k,Math.round(v*10)/10]));
   function upkeepHTML(cost){const c=roundCost(cost);return Object.keys(c).length?`<span class="charter-upkeep">${Object.entries(c).map(([k,v])=>`<span title="${resourceNames[k]}">${icon(resourceIcons[k])}${number(v,1)}<small>/年</small></span>`).join('')}</span>`:'<span class="charter-upkeep none">无常年经费</span>';}
@@ -511,24 +1029,25 @@
   }
   function renderCharters(el){
     const C=CivilCharters,c=C.initialize(state),active=Object.keys(c.active),cap=C.capacity(state);
-    const views=C.definitions.map(d=>C.view(state,d.id));
-    if(!C.domains.some(d=>d.id===charterDomain))charterDomain=(views.find(v=>v.active)||views.find(v=>v.unlocked)||views[0]).domain;
+    const views=visibleCharters().map(d=>C.view(state,d.id));
+    const domains=C.domains.filter(d=>views.some(v=>v.domain===d.id));
+    if(!domains.some(d=>d.id===charterDomain))charterDomain=(views.find(v=>v.active)||views.find(v=>v.unlocked)||views[0]).domain;
     const list=views.filter(v=>v.domain===charterDomain);
     if(!list.some(v=>v.id===charterFocus))charterFocus=(list.find(v=>v.active)||list.find(v=>v.unlocked)||list[0]).id;
     const v=views.find(x=>x.id===charterFocus),domain=C.domains.find(d=>d.id===charterDomain),[statusText,statusClass]=charterStatus(v,active);
     const p=v.preview,instruments=`<ul class="charter-instruments">${v.instruments.map(i=>`<li><b>${escape(i.name)}</b><span>${i.type==='range'?`${escape(C.display(i,C.bounds(state,i)[0]))} – ${escape(C.display(i,C.bounds(state,i)[1]))}`:i.options.map(o=>escape(o.name)).join(' · ')}</span><small>${escape(i.desc)}</small></li>`).join('')}</ul>`;
-    const body=v.active?`<div class="charter-ledger"><div><small>落实进度</small><b>${number(v.active.progress*100)}%</b></div><div><small>经费到位</small><b>${number((v.active.funding??1)*100)}%</b></div><div><small>颁行于</small><b>${date(v.active.started+(state.year-state.elapsed))}</b></div></div><div class="coverage"><i style="width:${v.active.progress*100}%"></i></div><p class="section-label">当前效果</p><div class="charter-effects">${charterEffectsHTML(v.active.effects)}</div><p class="section-label">年度经费</p>${upkeepHTML(v.active.upkeep)}<div class="charter-actions"><button class="primary-button" data-charter-desk="${v.id}">${icon('reform')}在制度中调整参数</button><button class="subtle-button charter-repeal" data-charter-repeal="${v.id}">废止国策</button></div>`
-      :`<p class="section-label">默认参数下的预期</p><div class="charter-effects">${charterEffectsHTML(v.potential)}</div><div class="charter-ledger"><div><small>颁行开支</small>${costsHTML(p.cost)}</div><div><small>政治阻力</small><b>${number(p.resistance||0,1)}%</b></div><div><small>落实周期</small><b>${number(p.years||v.years,1)} 年</b></div></div><p class="section-label">常年经费</p>${upkeepHTML(v.upkeepPreview)}${v.conflictsWith.length?`<p class="charter-conflict">与「${v.conflictsWith.map(escape).join('」「')}」互斥</p>`:''}${!v.unlocked?`<p class="preview-warning">${escape(v.lock)}</p>`:!p.ok&&p.message?`<p class="preview-warning">${escape(p.message)}</p>`:''}<div class="charter-actions"><button class="primary-button" data-charter-enact="${v.id}" ${p.ok?'':'disabled'}>${icon('policy')}颁行国策</button></div>`;
+    const body=v.active?`<div class="charter-ledger"><div><small>落实进度</small><b>${number(v.active.progress*100)}%</b></div><div><small>经费到位</small><b>${number((v.active.funding??1)*100)}%</b></div><div><small>颁行于</small><b>${date(v.active.started+(state.year-state.elapsed))}</b></div></div><div class="coverage"><i style="width:${v.active.progress*100}%"></i></div><p class="section-label">当前效果</p><div class="charter-effects">${charterEffectsHTML(v.active.effects)}</div><p class="policy-note">目标效果 · ${escape(C.effectText(v.effect(v.active.values,state)))}<br>剩余 ${number((1-v.active.progress)*v.active.years,2)} 年</p><p class="section-label">年度经费</p>${upkeepHTML(v.active.upkeep)}<div class="charter-actions"><button class="primary-button" data-charter-desk="${v.id}">${icon('reform')}在制度中调整参数</button><button class="subtle-button charter-repeal" data-charter-repeal="${v.id}">废止国策</button></div>`
+      :`<p class="section-label">充分落实后的预期</p><div class="charter-effects">${charterEffectsHTML(v.potential)}</div><div class="charter-ledger"><div><small>颁行开支</small>${costsHTML(p.cost)}</div><div><small>政治阻力</small><b>${number(p.resistance||0,1)}%</b></div><div><small>落实周期</small><b>${number((p.years||v.years)/(state.startMode==='governance'?5:1),2)} 年</b></div></div><p class="policy-note">颁行时公众信任 ${number(state.stability,1)} → ${number(Math.max(0,state.stability-p.resistance*.15),1)}</p><p class="section-label">常年经费</p>${upkeepHTML(v.upkeepPreview)}${v.conflictsWith.length?`<p class="charter-conflict">与「${v.conflictsWith.map(escape).join('」「')}」互斥</p>`:''}${!v.unlocked?`<p class="preview-warning">${escape(v.lock)}</p>`:!p.ok&&p.message?`<p class="preview-warning">${escape(p.message)}</p>`:''}<div class="charter-actions"><button class="primary-button" data-charter-enact="${v.id}" ${p.ok?'':'disabled'}>${icon('policy')}颁行国策</button></div>`;
     el.innerHTML=`<div class="panel-header"><div><span class="eyebrow">施政纲领 · 容量 ${active.length} / ${cap}</span><h2>国策</h2><p>选定方针，在“制度”中调整具体数值。行政能力每提高 22 点，可多施行一项国策。</p></div>${closeButton()}</div>${governmentNav('policy')}
-      <nav class="charter-domains" aria-label="国策领域">${C.domains.map(d=>{const n=views.filter(x=>x.domain===d.id&&x.active).length;return `<button data-charter-domain="${d.id}" class="${d.id===charterDomain?'active':''}" title="${escape(d.note)}">${escape(d.name)}${n?`<i>${n}</i>`:''}</button>`;}).join('')}</nav>
+      <nav class="charter-domains" aria-label="国策领域">${domains.map(d=>{const n=views.filter(x=>x.domain===d.id&&x.active).length;return `<button data-charter-domain="${d.id}" class="${d.id===charterDomain?'active':''}" title="${escape(d.note)}">${escape(d.name)}${n?`<i>${n}</i>`:''}</button>`;}).join('')}</nav>
       <div class="charter-layout"><div class="charter-index" role="list" aria-label="${escape(domain.name)}国策"><p class="charter-domain-note">${escape(domain.note)}</p>${list.map(x=>{const [t,k]=charterStatus(x,active);return `<button role="listitem" data-charter="${x.id}" class="charter-entry ${k} ${x.id===charterFocus?'active':''}"><span>${escape(x.name)}</span><small>${t}</small></button>`;}).join('')}</div>
       <article class="charter-edict ${statusClass}"><header><span class="charter-era">${escape(v.era)}</span><h3>${escape(v.name)}</h3><span class="charter-seal" aria-label="${statusText}">${statusText}</span></header><blockquote>${escape(v.source)}</blockquote><p class="charter-thesis">${escape(v.thesis)}</p><p class="section-label">施政工具</p>${instruments}${body}</article></div>
       ${state.proposals?.length?`<button id="openProposals" class="charter-legacy">${icon('report')}地方条例 · ${state.proposals.length} 项<span>旧有议案仍按原条款执行</span></button>`:`<button id="openProposals" class="charter-legacy">${icon('report')}拟定地方条例<span>为单个地区制定具体安排</span></button>`}`;
     bindGovernment(el);
     el.querySelectorAll('[data-charter-domain]').forEach(b=>b.onclick=()=>{charterDomain=b.dataset.charterDomain;charterFocus=null;renderPanel();});
     el.querySelectorAll('[data-charter]').forEach(b=>b.onclick=()=>{charterFocus=b.dataset.charter;renderPanel();});
-    el.querySelectorAll('[data-charter-enact]').forEach(b=>b.onclick=()=>{const r=C.enact(state,b.dataset.charterEnact);toast(r.message);if(r.ok){changed();persist(true);}renderPanel();});
-    el.querySelectorAll('[data-charter-repeal]').forEach(b=>b.onclick=()=>{const d=C.definitions.find(d=>d.id===b.dataset.charterRepeal);showDialog(`<div class="dialog-header"><h2 id="dialogTitle">废止${escape(d.name)}</h2>${closeButton('dialog')}</div><p class="panel-copy">相关机构撤销，已经投入的开支不会返还，效果将逐步消退，公众信任下降 2。</p><div class="form-actions"><button class="secondary-button" data-close="dialog">保留</button><button id="confirmRepeal" class="primary-button">确认废止</button></div>`);$('confirmRepeal').onclick=()=>{const r=C.repeal(state,d.id);closeDialog();toast(r.message);changed();renderPanel();};});
+    el.querySelectorAll('[data-charter-enact]').forEach(b=>b.onclick=()=>{const r=C.enact(state,b.dataset.charterEnact);toast(r.message);if(r.ok){cue('seal');changed();persist(true);}renderPanel();});
+    el.querySelectorAll('[data-charter-repeal]').forEach(b=>b.onclick=()=>{const d=C.definitions.find(d=>d.id===b.dataset.charterRepeal);showDialog(`<div class="dialog-header"><h2 id="dialogTitle">废止${escape(d.name)}</h2>${closeButton('dialog')}</div><p class="panel-copy">相关机构撤销，已经投入的开支不会返还，国策加成停止，公众信任下降 2。</p><div class="form-actions"><button class="secondary-button" data-close="dialog">保留</button><button id="confirmRepeal" class="primary-button">确认废止</button></div>`);$('confirmRepeal').onclick=()=>{const r=C.repeal(state,d.id);closeDialog();toast(r.message);changed();renderPanel();};});
     el.querySelectorAll('[data-charter-desk]').forEach(b=>b.onclick=()=>{panel='reform';renderPanel();$(`desk-${b.dataset.charterDesk}`)?.scrollIntoView({block:'start'});});
     $('openProposals').onclick=()=>{draft=null;panel='proposals';renderPanel();};
   }
@@ -541,13 +1060,33 @@
   function charterDeskHTML(){
     const C=window.CivilCharters;if(!C)return '';
     const ids=Object.keys(C.initialize(state).active);
+    if(!ids.length && !pageAvailable('policy'))return '';
     if(!ids.length)return `<section class="charter-desk empty"><p class="section-label">施政参数</p><p class="empty-note">尚未颁行国策。先在“国策”中确定方针，例如进口关税安排或公共粮食储备，再回到这里设定税率、储备与期限。</p><button class="primary-button wide" data-government="policy">${icon('policy')}前往国策</button></section>`;
     return `<section class="charter-desk"><p class="section-label">施政参数 · ${ids.length} 项国策</p>${ids.map(id=>{const v=C.view(state,id),a=v.active;return `<article class="charter-dial" id="desk-${id}"><header><div><span class="charter-era">${escape(C.domains.find(d=>d.id===v.domain).name)} · ${escape(v.era)}</span><h3>${escape(v.name)}</h3></div><span class="tag">${a.progress<1?'落实 '+number(a.progress*100)+'%':'已落实'}${(a.funding??1)<.98?' · 经费 '+number(a.funding*100)+'%':''}</span></header><div class="coverage"><i style="width:${a.progress*100}%"></i></div>${v.instruments.map(i=>instrumentHTML(id,i,a)).join('')}<footer><div class="charter-effects">${charterEffectsHTML(a.effects)}</div>${upkeepHTML(a.upkeep)}</footer></article>`;}).join('')}</section>`;
+  }
+  function customsOutlook(target){
+    const changes=CivilStatecraft.tradePreview(state,target);
+    if(!changes.length)return '按当前商路与条约，预计对方有效关税不变。';
+    return '按当前外交条件，目标生效后对方关税可能调整。'+changes.map(r=>r.name+' '+number(r.before*100,1)+'% → '+number(r.after*100,1)+'%').join('，')+'。';
+  }
+  function showEstimate(input,text){
+    const host=input.closest('.instrument,.tax-card');
+    let note=host.querySelector('.policy-note');
+    if(!note){
+      note=document.createElement('p');
+      note.className='policy-note';
+      host.append(note);
+    }
+    note.textContent=text;
   }
   function bindCharterDesk(el){
     const C=window.CivilCharters;if(!C)return;
     el.querySelectorAll('[data-instrument-range]').forEach(input=>{const id=input.dataset.instrumentRange,key=input.dataset.key,inst=C.definitions.find(d=>d.id===id).instruments.find(i=>i.key===key);
-      input.oninput=()=>{$(`ins-value-${id}-${key}`).textContent=C.display(inst,+input.value);input.style.setProperty('--fill',`${(input.value-input.min)/Math.max(.001,input.max-input.min)*100}%`);};
+      input.oninput=()=>{$(`ins-value-${id}-${key}`).textContent=C.display(inst,+input.value);const d=C.definitions.find(d=>d.id===id),a=state.charters.active[id];
+        const target={...a.values,[key]:+input.value};
+        const loss=Math.abs(target[key]-a.values[key])/(inst.max-inst.min)*3;
+        showEstimate(input,'目标效果 · '+C.effectText(d.effect(target,state))+'。调整即刻消耗信任 '+number(Math.min(state.stability,loss),2)+' 点。'+(inst.bind==='customs'?customsOutlook(target[key]/100):''));
+        input.style.setProperty('--fill',`${(input.value-input.min)/Math.max(.001,input.max-input.min)*100}%`);};
       input.onchange=()=>{const scroll=$('detailPanel').scrollTop;actionFeedback(C.setInstrument(state,id,key,+input.value));$('detailPanel').scrollTop=scroll;};});
     el.querySelectorAll('[data-instrument]').forEach(b=>b.onclick=()=>{const scroll=$('detailPanel').scrollTop;actionFeedback(C.setInstrument(state,b.dataset.instrument,b.dataset.key,b.dataset.value));$('detailPanel').scrollTop=scroll;});
   }
@@ -577,22 +1116,73 @@
     el.querySelectorAll('[data-reform]').forEach(b => b.onclick = () => { const id = b.dataset.reform; const result = E.reform(state, id, $(`reform-${id}`).value); if (!result.ok) feedback('改革暂未推进', result.message); changed(); renderPanel(); });
   }
   function metric(label, value, unit = '', change) { return `<div class="metric"><small>${label}</small><b>${value}</b><em>${unit}${change == null ? '' : signed(change) + '/年'}</em></div>`; }
-  function chart(key, color = '#b9ca98') {
-    const data = state.statsHistory || [];
-    const values = data.map(p => p[key]).filter(Number.isFinite);
-    if (values.length < 2) return '';
-    const max = Math.max(...values, 1) * 1.08, min = 0;
-    const points = values.map((v, i) => `${8 + i / (values.length - 1) * 284},${88 - (v - min) / (max - min) * 75}`).join(' ');
-    return `<svg class="report-chart" viewBox="0 0 300 100" role="img" aria-label="${escape(key)}历史变化，当前${number(values.at(-1))}"><path d="M8 88H292 M8 50H292 M8 12H292" stroke="#ced9b016" stroke-width="1"/><polyline points="${points}" stroke="${color}" fill="none" stroke-linejoin="round"/><text x="292" y="10" fill="#b7bca7" stroke="none" font-size="9" text-anchor="end">${number(max)}</text></svg><div class="chart-labels"><span>${date(data[0].year)}</span><span>${date(data.at(-1).year)}</span></div>`;
+  function chart(key,history=state.statsHistory||[],current) {
+    const label=key==='population'?'人口':key==='gdp'?'实际产出 GDP':resourceNames[key]+'库存';
+    const data=history.filter(p=>Number.isFinite(p.year)&&Number.isFinite(p[key])).slice(-60);
+    if(Number.isFinite(current)){
+      if(data.at(-1)?.year===state.year)data.pop();
+      data.push({year:state.year,[key]:current});
+    }
+    const first=data[0],last=data.at(-1);
+    if(data.length<2||last.year-first.year<.01)return '<p class="empty-note">'+label+' · 暂无历史变化</p>';
+    const values=data.map(p=>p[key]),low=Math.min(...values),high=Math.max(...values);
+    const step=key==='population'?Math.max(1,Math.ceil((high-low)/2)):Math.max(.1,Math.ceil((high-low)*5)/10);
+    const min=Math.max(0,low===high?low-step:low),max=min+step*2;
+    const x=p=>64+244*(p.year-first.year)/(last.year-first.year);
+    const y=p=>94-80*(p[key]-min)/(max-min);
+    const points=data.map(p=>x(p)+','+y(p)).join(' ');
+    const fmt=v=>number(v,key==='population'?0:1);
+    const year=v=>number(v, last.year-first.year<2?2:1)+' 年';
+    const diff=last[key]-first[key];
+    const summary=fmt(first[key])+' → '+fmt(last[key])+' · '+(Math.abs(diff)<.05?'持平':signed(diff,key==='population'?0:1));
+    return `<div class="history-plot"><div><strong>${label}</strong><span>${summary}</span></div>
+      <svg class="${key==='gdp'?'economy-chart':'report-chart'}" viewBox="0 0 320 122" role="img" aria-label="${label}，${year(first.year)}至${year(last.year)}，${summary}">
+      ${[0,1,2].map(i=>`<path d="M64 ${94-i*40}H308" stroke="currentColor" opacity=".25" stroke-dasharray="3 3"/><text x="58" y="${98-i*40}" text-anchor="end">${number(min+i*step,1)}</text>`).join('')}
+      <polygon points="64,94 ${points} 308,94" fill="currentColor" opacity=".09"/>
+      <polyline points="${points}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>
+      ${data.map((p,i)=>`<circle cx="${x(p)}" cy="${y(p)}" r="${i===0||i===data.length-1?3.5:2}" fill="currentColor"><title>${year(p.year)} · ${fmt(p[key])}</title></circle>`).join('')}
+      <text x="64" y="117">${year(first.year)}</text><text x="308" y="117" text-anchor="end">${year(last.year)}</text></svg></div>`;
+  }
+  function netFlow(s,key) {
+    const last=state.storage?.last;
+    return (s[key+'Rate']??0)+(last?.gross?.[key]||0)-(last?.used?.[key]||0);
+  }
+  function policyDigest(el,history){
+    const recent=history.filter(h=>h.data?.review||h.data?.turningPoint||h.data?.charter||h.data?.proposalId||h.data?.reform);
+    if(!recent.length)return;
+    const section=document.createElement('section');
+    section.className='policy-digest';
+    section.innerHTML='<h3>施政简报</h3>'+recent.slice(0,3).map((h,i)=>
+      `<article><time>${number(h.time,1)} 年</time><h4>${escape(h.title)}</h4><p>${escape(h.body)}</p><button data-review="${i}">${icon('arrow')}查看${h.data.group==='hostile'?'势力':h.data.group==='policy'||h.data.charter?'国策':h.data.proposalId?'议案':h.data.reform?'制度':h.data.group==='budget'?'财政':'经济'}</button></article>`).join('');
+    el.querySelector('.panel-header').after(section);
+    section.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>{
+      const d=recent[+b.dataset.review].data;
+      if(d.charter){
+        const charter=visibleCharters().find(c=>c.id===d.charter);
+        if(!charter)return toast('当前无法施行此国策');
+        charterFocus=charter.id;
+        charterDomain=charter.domain;
+        panel='policy';
+      }else if(d.proposalId){draft=null;panel='proposals';}
+      else panel=d.reform?'reform':['hostile','policy','budget'].includes(d.group)?d.group:'economy';
+      if(!pageAvailable(panel)){panel='report';return toast('该事务当前不可用');}
+      if(d.nationId)selected={kind:'nation',nationId:d.nationId};
+      renderPanel();
+      el.scrollTop=0;
+      if(d.nationId)el.querySelector('.nation-card.selected')?.scrollIntoView({block:'start'});
+      if(d.key)$( (panel==='budget'?'tax-':'economic-')+d.key)?.scrollIntoView({block:'center'});
+      if(d.proposalId)Array.from(el.querySelectorAll('[data-edit]')).find(x=>x.dataset.edit===d.proposalId)?.scrollIntoView({block:'center'});
+    });
   }
   function renderReport(el) {
     lastReadHistory = state.history[0]?.id;
     const s = E.stats(state);
     const history=state.history.filter(readableEvent);
-    el.innerHTML = panelHeader('账册') + `<div class="metrics">${metric('人口 / 住所', `${s.population}<small style="display:inline;font-size:12px"> / ${s.housing}</small>`, '人')}${metric('粮食净收支', signed(s.foodRate), '/年')}${metric('共同知识', number(s.knowledge, 1), '点')}${metric('公众信任', number(s.stability), '%')}</div><p class="section-label">人口变化</p>${chart('population')}<div class="choice-row"><button data-layer="natural" class="${world.layer === 'natural' ? 'active' : ''}">地貌</button><button data-layer="food" class="${world.layer === 'food' ? 'active' : ''}">肥力</button><button data-layer="people" class="${world.layer === 'people' ? 'active' : ''}">聚落</button></div>${hasCurrency()?'<button id="reportEconomy" class="primary-button wide">经济运行</button>':''}<button id="reportUnrest" class="primary-button wide">社会与地方</button><button id="reportMinerals" class="primary-button wide">矿产与勘探</button><button id="reportProposal" class="primary-button wide">${icon('policy')}拟定议案</button><p class="section-label">沿途记录 · ${history.length}</p>${history.slice(0, 25).map(h => `<article class="history-entry"><time>${date(h.time)}</time><h3>${escape(h.title)}</h3><p>${escape(h.body)}</p></article>`).join('')}`;
+    el.innerHTML = panelHeader('账册') + `<div class="metrics">${metric('人口 / 住所', `${s.population}<small style="display:inline;font-size:12px"> / ${s.housing}</small>`, '人')}${metric('粮食净收支', signed(netFlow(s,'food')), '/年')}${metric('共同知识', number(s.knowledge, 1), '点')}${metric('公众信任', number(s.stability), '%')}</div>${chart('population',undefined,s.population)}<div class="choice-row"><button data-layer="natural" class="${world.layer === 'natural' ? 'active' : ''}">地貌</button><button data-layer="food" class="${world.layer === 'food' ? 'active' : ''}">肥力</button><button data-layer="people" class="${world.layer === 'people' ? 'active' : ''}">聚落</button></div>${pageAvailable('economy')?'<button id="reportEconomy" class="primary-button wide">经济运行</button>':''}<button id="reportUnrest" class="primary-button wide">社会与地方</button><button id="reportMinerals" class="primary-button wide">矿产与勘探</button><button id="reportProposal" class="primary-button wide">${icon('policy')}拟定议案</button><p class="section-label">沿途记录 · ${history.length}</p>${history.slice(0, 25).map(h => `<article class="history-entry"><time>${date(h.time)}</time><h3>${escape(h.title)}</h3><p>${escape(h.body)}</p></article>`).join('')}`;
+    policyDigest(el,history);
     if($('reportEconomy'))$('reportEconomy').onclick=()=>openPanel('economy');$('reportUnrest').onclick=()=>openPanel('unrest');$('reportMinerals').onclick=()=>openPanel('minerals');
     $('reportProposal').onclick=()=>{draft={name:'',clauses:[],regions:['all'],target:'all',executor:'community',condition:'always',duration:0};panel='proposals';renderPanel();};
-    el.querySelector('.metrics').insertAdjacentHTML('beforeend',metric('最大聚落',number(E.largestCityPopulation?.(state)??Math.max(...state.settlements.map(s=>s.population))),'人')+metric('聚落数量',state.settlements.length,'处'));
+    el.querySelector('.metrics').insertAdjacentHTML('beforeend',metric('最大聚落',number(E.largestCityPopulation?.(state)??Math.max(...state.settlements.map(s=>s.population))),'人')+metric('聚落数量',state.settlements.length,'处')+metric('知识积累',number(s.knowledgeRate,2),'/年')+metric('知识缩短工期',number((1-E.constructionTimeFactor(s.knowledge))*100,1),'%'));
     el.querySelectorAll('[data-layer]').forEach(b => b.onclick = () => { world.setLayer(b.dataset.layer); renderPanel(); });
   }
   function policyResults(p){
@@ -602,11 +1192,12 @@
   }
   function renderWarehouse(el){
     const storage=E.storageSummary(state),stats=E.stats(state),war=E.warSummary(state),culture=S.cultureSummary(state);
+    const clothPenalty=CivilLogistics.clothTrustPenalty(state);
     el.innerHTML=panelHeader('仓库')+`<div class="metrics">${metric('物资仓库',storage.warehouses,'座')}${metric('简易堆栈',storage.depots,'座')}</div><div class="warehouse-grid">${storage.lines.map(r=>{
       const baseProduction=r.id==='food'?stats.foodProduction:r.id==='wood'?stats.woodProduction:r.id==='stone'?stats.stoneProduction:0;
       const baseUse=r.id==='food'?stats.foodConsumption+stats.policyFoodUpkeep:0;
       const extraUse=r.id==='food'?war.foodCost+(culture.foodUpkeep||0):r.id==='wood'?war.woodCost:0;
-      return `<article class="stock-card" data-resource="${r.id}"><header>${icon(r.icon)}<strong>${r.name}</strong><span>${number(r.stock,1)} / ${number(r.capacity)}</span></header><div class="coverage"><i style="width:${Math.min(100,r.stock/r.capacity*100)}%"></i></div><div class="stock-flows"><span>产出 ${signed(baseProduction+r.production)}/年</span><span>消耗 ${number(baseUse+r.consumption+extraUse,1)}/年</span><span>贸易 ${signed(r.trade)}/年</span>${r.lost>0?`<span class="warning-text">累计溢出 ${number(r.lost,1)}</span>`:''}</div></article>`;
+      return `<article class="stock-card" data-resource="${r.id}"><header>${icon(r.icon)}<strong>${r.name}</strong><span>${number(r.stock,1)} / ${number(r.capacity)}</span></header><div class="coverage"><i style="width:${Math.min(100,r.stock/r.capacity*100)}%"></i></div><div class="stock-flows"><strong>净变化 ${signed(stats[r.id+"Rate"]!=null?netFlow(stats,r.id):r.production-r.consumption+r.trade,2)}/年</strong><span>产出 ${signed(baseProduction+r.production)}/年</span><span>消耗 ${number(baseUse+r.consumption+extraUse,1)}/年</span><span>贸易 ${signed(r.trade)}/年</span>${r.id==='cloth'&&clothPenalty>0?`<span class="warning-text">布匹短缺 · 信任目标 −${number(clothPenalty,1)} 点</span>`:''}${r.lost>0?`<span class="warning-text">累计溢出 ${number(r.lost,1)}</span>`:''}</div></article>`;
     }).join('')}</div><button id="warehouseMinerals" class="primary-button wide">${icon('stone')}矿产与勘探</button><button id="warehouseBuild" class="primary-button wide">${icon('plus')}扩建储备设施</button>`;
     $('warehouseMinerals').onclick=()=>openPanel('minerals');
     $('warehouseBuild').onclick=()=>{panel='build';renderPanel();};
@@ -628,14 +1219,14 @@
     if(key==='treasury'&&!hasCurrency()){renderBudget(el);return;}
     const s = E.stats(state);
     if (key === 'population') {
-      el.innerHTML = panelHeader('在此生活的人们', '', '人口与居住') + `<div class="metrics">${metric('村民', number(s.population), '人')}${metric('住房承载', number(s.housing), '人')}${metric('公众信任', number(s.stability), '%')}${metric('聚落', s.settlements, '处')}</div>${chart('population')}<button id="populationUnrest" class="primary-button wide">社会与地方</button><p class="section-label">各处炊烟</p>${state.settlements.map(t => `<button class="project-card" data-center="${t.id}"><span class="project-icon">${icon('home')}</span><span class="project-main"><span class="project-name">${escape(t.name)}<small>${number(Math.floor(t.population))} 人</small></span><p>居住承载 ${number(E.regionalHousing(state)[t.id])} · 增长上限 ${number(Math.floor(E.regionalHousing(state)[t.id]*1.05))} 人</p></span></button>`).join('')}`;
+      el.innerHTML = panelHeader('在此生活的人们', '', '人口与居住') + `<div class="metrics">${metric('村民', number(s.population), '人')}${metric('住房承载', number(s.housing), '人')}${metric('公众信任', number(s.stability), '%')}${metric('聚落', s.settlements, '处')}</div>${chart('population',undefined,s.population)}<button id="populationUnrest" class="primary-button wide">社会与地方</button><p class="section-label">各处炊烟</p>${state.settlements.map(t => `<button class="project-card" data-center="${t.id}"><span class="project-icon">${icon('home')}</span><span class="project-main"><span class="project-name">${escape(t.name)}<small>${number(Math.floor(t.population))} 人</small></span><p>居住承载 ${number(E.regionalHousing(state)[t.id])} · 增长上限 ${number(Math.floor(E.regionalHousing(state)[t.id]*1.05))} 人</p></span></button>`).join('')}`;
       el.querySelector('.metrics').insertAdjacentHTML('beforeend',metric('最大聚落',number(E.largestCityPopulation?.(state)??Math.max(...state.settlements.map(s=>s.population))),'人'));
       $('populationUnrest').onclick=()=>openPanel('unrest');
       el.querySelectorAll('[data-center]').forEach(b => b.onclick = () => { const t = state.settlements.find(s => s.id === b.dataset.center); world.centerOn(t.x, t.y); world.setZoom(1.62); });
       return;
     }
-    const rate = s[`${key}Rate`] || 0;
-    el.innerHTML = panelHeader(`${resourceNames[key]}账册`, '', '公共储备') + `<div class="metrics">${metric('当前储备', number(s[key]), '单位')}${metric('每年净变化', signed(rate), '/年')}</div>${key === 'food' ? `<div class="metrics">${metric('每年生产', number(s.foodProduction, 1))}${metric('每年消耗', number(s.foodConsumption, 1))}</div>` : ''}${chart(key)}<button class="primary-button wide" id="resourceWarehouse">${icon('warehouse')}仓库</button><button class="primary-button wide" id="resourceBuild">${icon('build')}建设</button>`;
+    const rate=netFlow(s,key);
+    el.innerHTML = panelHeader(`${resourceNames[key]}账册`, '', '公共储备') + `<div class="metrics">${metric('当前储备', number(s[key]), '单位')}${metric('每年净变化', signed(rate,2), '/年')}</div>${key === 'food' ? `<div class="metrics">${metric('每年生产', number(s.foodProduction, 1))}${metric('每年消耗', number(s.foodConsumption, 1))}</div>` : ''}${chart(key,undefined,s[key])}<button class="primary-button wide" id="resourceWarehouse">${icon('warehouse')}仓库</button><button class="primary-button wide" id="resourceBuild">${icon('build')}建设</button>`;
     $('resourceWarehouse').onclick=()=>{panel='warehouse';renderPanel();};
     $('resourceBuild').onclick = () => { panel = 'build'; selectedProject = key === 'food' ? 'farm' : key === 'wood' ? 'lumber' : 'quarry'; if (!E.available(state, E.buildings.find(d => d.id === selectedProject)).ok) selectedProject = null; renderPanel(); };
   }
@@ -665,9 +1256,7 @@
     el.querySelectorAll('[data-mineral-center]').forEach(b=>b.onclick=()=>{const d=deposits.find(d=>d.id===b.dataset.mineralCenter);world.centerOn(d.x,d.y);world.setZoom(1.2);world.setLayer('minerals');closePanel();toast('点击矿区内陆地，搜索对应矿场');});
   }
   function economyChart(q){
-    const points=q.history;if(points.length<2)return '<p class="empty-note">经济数据逐年记录</p>';
-    const values=points.map(p=>p.gdp),lo=Math.min(...values)*.95,hi=Math.max(...values)*1.05||1,path=values.map((v,i)=>`${i?'L':'M'}${(i/(values.length-1)*280+10).toFixed(1)},${(86-(v-lo)/(hi-lo)*65).toFixed(1)}`).join(' ');
-    return `<svg class="economy-chart" viewBox="0 0 300 105" role="img" aria-label="实际产出历史"><path d="${path}" fill="none" stroke="#bdcc93" stroke-width="2.5"/><text x="10" y="103">${date(points[0].year)}</text><text x="230" y="103">${date(points.at(-1).year)}</text></svg>`;
+    return chart('gdp',q.history,q.realGDP);
   }
   function renderDevelopment(el){
     const q=E.developmentFrontier(state),names={production:'生产',knowledge:'知识',society:'社会'};
@@ -680,9 +1269,33 @@
     const potential=E.economicCapacity(state),primary=E.isIndustrialized(state)?'gdp':potential.gold.maximum>0?'gold':'food',capacityCard=`<section id="economicCapacity" class="feedback-card"><h3>当前条件下的产能</h3><div class="metrics">${metric('综合技术',number(potential.technology,2),'×')}</div>${[primary,...['food','gold','gdp'].filter(k=>k!==primary&&k!=='gold')].map(k=>{const r=potential[k];return `<div class="capacity-comparison"><strong>${k==='gdp'?'GDP':k==='gold'?'贵金属':'粮食'}</strong><div class="metrics">${metric('当前实现',number(r.current,1),r.unit)}${metric('估算上限',number(r.maximum,1),r.unit)}</div><div class="coverage"><i style="width:${Math.min(100,r.current/Math.max(.01,r.maximum)*100)}%"></i></div></div>`;}).join('')}<p>${escape(potential.basis)}</p></section>`;
     const bank=state.buildings.some(b=>b.type==='bank'&&b.status==='complete'),labels={consumption:'消费 C',investment:'投资 I',government:'公共需求 G',netExports:'净出口 NX'};
     el.innerHTML=panelHeader('经济运行')+`<div class="economy-phase ${q.crisis?'crisis':''}"><strong>${q.crisis?escape(q.crisis.title):q.gap<-.1?'需求偏弱':q.inflation>.06?'通胀压力':'经济平稳'}</strong><span>${q.crisis?'已持续 '+number(state.elapsed-q.crisis.started,1)+' 年':'总需求与供给'}</span></div><div class="metrics">${metric('实际产出 GDP',number(q.realGDP))}${metric('产出缺口',signed(q.outputGap*100),'%')}${metric('失业率',number(q.unemployment*100,1),'%')}${metric('通胀率',signed(q.inflation*100),'%')}${metric('物价指数',number(q.priceIndex*100))}${metric('信心',number(q.confidence),'%')}</div>${capacityCard}<div class="metrics">${metric('衰退压力',number(CivilEconomy.distress(state)*100,1),'%')}${metric('额外货币压力',number((state.monetaryPressure||0)*100,1),'%')}</div>${economyChart(q)}<section class="feedback-card"><h3>总需求 AD = C + I + G + NX</h3><div class="demand-bars">${Object.entries(labels).map(([k,label])=>`<div><span>${label}</span><i style="width:${Math.max(2,Math.abs(q[k])/Math.max(1,q.potentialGDP)*100)}%"></i><b>${number(q[k])}</b></div>`).join('')}</div><p>潜在产出 ${number(q.potentialGDP)} · 需求乘数 ${number(q.multiplier,1)}×</p></section><p class="section-label">经济政策</p>${[['spending','公共支出',0,state.startMode==='governance'?50:30,1,'扩大需求与就业，增加国库支出；供给紧张时会推高物价。'],...(bank?[['interest','利率',state.startMode==='governance'?0:.5,state.startMode==='governance'?30:18,.5,'加息抑制投资与过度信贷，同时增加债务利息。'],['credit','信贷宽松度',0,100,5,'宽松促进投资；长期高杠杆与低利率可能触发信贷危机。']]:[])].map(([id,label,min,max,step,desc])=>`<section class="tax-card"><div class="budget-row"><label for="economic-${id}">${label}<span>${number(q.policy[id]*100,1)}%</span></label><input id="economic-${id}" data-economic-policy="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${q.policy[id]*100}" ${window.CivilCharters?.managed(state,id)?'disabled':''}></div>${window.CivilCharters?.managed(state,id)?`<button class="charter-managed" data-open-desk>由国策「${escape(CivilCharters.managed(state,id).name)}」设定 · 在制度中调整</button>`:''}<p class="policy-drawback">${desc}</p></section>`).join('')}<div class="metrics">${metric('公共支出',number(q.last.spending||0,1),'/年')}${metric('利息实付',number(q.last.interest||0,1),'/年')}${metric('公共债务',number(q.debt))}${metric('债务 / GDP',number(q.debtRatio*100,1),'%')}${metric('信贷 / GDP',number(q.creditRatio*100,1),'%')}${metric('未落实预算',number(q.last.unfunded||0,1),'/年')}</div><div class="choice-row"><button data-debt="borrow">发行公债</button><button data-debt="repay" ${q.debt<=0?'disabled':''}>偿还债务</button></div><button id="economyBudget" class="primary-button wide">财政与税收</button><button id="economyTrade" class="primary-button wide">贸易与供给</button><details class="economic-theory"><summary>经济机制</summary><p>凯恩斯总需求与乘数：消费、投资、公共支出及净出口共同决定需求，税负会削弱消费传导；进口通过净出口减少本国需求。</p><p>产出缺口与就业：需求不足导致闲置产能和失业；扩大需求需要持续财政资源。</p><p>通胀与供给冲击：需求过热推升物价，粮食短缺或战争也会形成低产出、高物价的压力。</p><p>信贷周期与债务：低息和宽松信贷积累杠杆，危机后投资收缩；借债提供资金，也产生持续利息。</p><p>产出与需求采用简化指数；公共需求按比例折算为实际预算支出，不等同于完整货币国民账户。</p></details>`;
+    if(q.crisis){
+      const criteria=CivilEconomy.recoveryCriteria(state,q,q.crisis.type);
+      const progress=q.crisis.recovery||0;
+      el.querySelector('.economy-phase').insertAdjacentHTML('afterend',`<section class="feedback-card" id="recoveryTrack">
+        <h3>复苏进度 · ${number(progress,2)} / 3 年</h3>
+        <div class="coverage"><i style="width:${progress/3*100}%"></i></div>
+        ${criteria.map(row=>`<p class="policy-note">${CivilEconomy.meetsCriterion(row)?'已达标':'未达标'} · ${row[0]} ${number(row[1]*100,2)}%　目标 ${escape(row[2])} ${number(row[3]*100,1)}%</p>`).join('')}
+        <p>全部达标时积累复苏时间，未达标时逐步回退。</p>
+        ${q.crisis.trigger?`<p>危机初期 · ${escape(q.crisis.trigger)}</p>`:''}</section>`);
+    }
     const transitions=Object.entries(state.policyTransitions||{});if(transitions.length)el.insertAdjacentHTML('beforeend',`<section class="feedback-card"><h3>政策落实</h3>${transitions.map(([key,p])=>`<p>${({spending:'公共支出',interest:'利率',credit:'信贷'})[key]} · ${number(CivilStatecraft.curve(p.age)*100,1)}% · 目标 ${number(p.to*100,1)}%</p>`).join('')}</section>`);
     el.querySelectorAll('[data-open-desk]').forEach(b=>b.onclick=()=>{panel='reform';renderPanel();});
-    el.querySelectorAll('[data-economic-policy]').forEach(input=>input.onchange=()=>{toast(E.setEconomicPolicy(state,input.dataset.economicPolicy,+input.value/100).message);changed();renderPanel();});
+    el.querySelectorAll('[data-economic-policy]').forEach(input=>{
+      const key=input.dataset.economicPolicy,transition=state.policyTransitions?.[key];
+      input.value=(transition?.to??q.policy[key])*100;
+      const estimate=()=>{
+        const target=+input.value/100;
+        input.closest('.budget-row').querySelector('label span').textContent=number(target*100,1)+'%';
+        const next=CivilEconomy.quote({...state,economy:{...state.economy,policy:{...q.policy,[key]:target}}});
+        const cost=key==='spending'?'年度预算 '+signed(next.spendingRate-q.spendingRate,2):
+          '投资需求 '+signed(next.investment-q.investment,1)+(key==='interest'?' · 年利息 '+signed(next.interestRate-q.interestRate,2):'');
+        showEstimate(input,'现行 '+number(q.policy[key]*100,2)+'% → 目标 '+number(target*100,1)+'%。按当前规模估算，'+cost+'，总需求 '+signed(next.demand-q.demand,1)+'。');
+      };
+      if(transition)estimate();
+      input.oninput=estimate;
+      input.onchange=()=>actionFeedback(E.setEconomicPolicy(state,key,+input.value/100));
+    });
     if(state.buildings.some(b=>b.type==='mint'&&b.status==='complete')){el.querySelector('#economyBudget').insertAdjacentHTML('beforebegin',`<section class="feedback-card"><h3>金属铸币</h3><div class="choice-row"><select id="mintMetal" aria-label="铸币金属"><option value="copper">铜</option><option value="gold">黄金</option><option value="iron">铁</option></select><input id="mintAmount" type="number" min="1" value="10" aria-label="金属数量"><button id="mintCurrency" class="primary-button">铸造货币</button></div><p class="policy-drawback">扩大货币供应会推高物价；过量发行损害信心。</p></section>`);el.querySelector('#mintCurrency').onclick=()=>{toast(CivilEconomy.mint(state,el.querySelector('#mintMetal').value,+el.querySelector('#mintAmount').value).message);changed();renderPanel();};}
     el.querySelectorAll('[data-debt]').forEach(b=>b.onclick=()=>{toast(E.debtAction(state,b.dataset.debt).message);changed();renderPanel();});
     const taxChanges=Object.entries(state.taxation?.transitions||{});if(taxChanges.length)el.insertAdjacentHTML('beforeend',`<section class="feedback-card"><h3>税制落实</h3>${taxChanges.map(([id,p])=>`<p>${escape(CivilSociety.taxDefinitions?.find?.(t=>t.id===id)?.name||({poll:'人头税',land:'土地税',customs:'关税',domestic:'国内贸易税',vat:'增值税'})[id]||id)} · ${number(CivilStatecraft.curve(p.age)*100,1)}% · 现行 ${number(CivilStatecraft.taxRate(state,id)*100,1)}%</p>`).join('')}</section>`);
@@ -697,10 +1310,23 @@
       +(taxes.length?`<p class="section-label">税制</p>${taxes.map(d=>{const line=quote?.lines.find(l=>l.id===d.id),rate=state.taxation?.rates[d.id]||0,owner=d.id==='customs'&&window.CivilCharters?.managed(state,'customs');return `<section class="tax-card"><div class="budget-row"><label for="tax-${d.id}">${escape(d.name)}<span id="tax-value-${d.id}">${number(rate*100,1)}%</span></label><input id="tax-${d.id}" type="range" min="0" max="${Math.round(d.max*100)}" step="1" value="${rate*100}" data-tax="${d.id}" aria-label="${escape(d.name)}税率" ${owner?'disabled':''}></div>${owner?`<button class="charter-managed" data-government="reform">由国策「${escape(owner.name)}」设定 · 在制度中调整</button>`:''}<div class="tax-base"><span>${escape(d.baseLabel)} ${number(line?.base||0,1)}</span><b>${signed(line?.revenue||0)}/年</b></div><p class="policy-drawback">${escape(d.drawback)}</p></section>`;}).join('')}${factions.nobleInfluence>0||factions.clergyInfluence>0?`<div class="exemption-controls">${factions.nobleInfluence>0?`<button data-exemption="nobles" aria-pressed="${!!state.taxation?.exemptNobles}"><span class="switch ${state.taxation?.exemptNobles?'on':''}"></span>贵族免税</button>`:''}${factions.clergyInfluence>0?`<button data-exemption="clergy" aria-pressed="${!!state.taxation?.exemptClergy}"><span class="switch ${state.taxation?.exemptClergy?'on':''}"></span>教团免税</button>`:''}</div>`:''}`:'')
       +(unlocked?`<p class="section-label">公共分配</p>${[['construction','公共建设'],['welfare','公共生活'],['knowledge','知识传承']].map(([id, label]) => `<div class="budget-row"><label for="budget-${id}">${label}<span>${number(state.budget[id])}%</span></label><input id="budget-${id}" type="range" min="0" max="100" value="${state.budget[id]}" data-budget="${id}"></div>`).join('')}`:'<p class="empty-note">建成议事屋后可安排公共劳动。</p>');
     if(currency&&quote)el.insertAdjacentHTML('beforeend',`<section class="feedback-card tax-feedback"><h3>财政反馈</h3><div class="metrics">${metric('累计实收',number(state.taxation.totalCollected,1))}${metric('粮食生产抑制',number(quote.foodPenalty*100,1),'%')}${metric('贸易抑制',number(quote.tradePenalty*100,1),'%')}${metric('信任目标影响',signed(-quote.stabilityPenalty))}</div>${state.taxation.lastChange?`<p>最近调税：预计税收 ${signed(state.taxation.lastChange.revenueDelta)}/年</p>`:''}</section>`);
-    if(currency){el.insertAdjacentHTML('afterbegin','<button id="openEconomy" class="primary-button wide">经济运行与调控</button>');$('openEconomy').onclick=()=>openPanel('economy');}
+    if(pageAvailable('economy')){el.insertAdjacentHTML('afterbegin','<button id="openEconomy" class="primary-button wide">经济运行与调控</button>');$('openEconomy').onclick=()=>openPanel('economy');}
     bindGovernment(el);
     el.querySelectorAll('[data-budget]').forEach(input => input.onchange = () => { E.setBudget(state,input.dataset.budget,+input.value);changed();renderPanel(); });
-    el.querySelectorAll('[data-tax]').forEach(input=>{input.oninput=()=>{$(`tax-value-${input.dataset.tax}`).textContent=`${number(+input.value,1)}%`;};input.onchange=()=>actionFeedback(S.setTax(state,input.dataset.tax,+input.value/100));});
+    el.querySelectorAll('[data-tax]').forEach(input=>{
+      const id=input.dataset.tax;
+      const estimate=()=>{
+        const target=+input.value/100;
+        $('tax-value-'+id).textContent=number(target*100,1)+'%';
+        const transitions={...state.taxation.transitions};
+        delete transitions[id];
+        const next=S.taxQuote({...state,taxation:{...state.taxation,transitions,rates:{...state.taxation.rates,[id]:target}}});
+        showEstimate(input,'现行 '+number(CivilStatecraft.taxRate(state,id)*100,2)+'% → 目标 '+number(target*100,1)+'%。按当前税基估算，年税收 '+signed(next.total-quote.total,2)+'，信任目标 '+signed(quote.stabilityPenalty-next.stabilityPenalty,2)+' 点。'+(id==='customs'?customsOutlook(target):''));
+      };
+      if(state.taxation.transitions?.[id])estimate();
+      input.oninput=estimate;
+      input.onchange=()=>actionFeedback(S.setTax(state,id,+input.value/100));
+    });
     el.querySelectorAll('[data-exemption]').forEach(b=>b.onclick=()=>actionFeedback(S.setExemption(state,b.dataset.exemption,!state.taxation[b.dataset.exemption==='nobles'?'exemptNobles':'exemptClergy'])));
   }
   function societyActionCard(action,attribute) {
@@ -737,6 +1363,22 @@
       const mineral=CivilMinerals.depositFor(state,b);
       const effectsHTML=d?buildingEffects({...d,housing:b.housingOverride!=null?b.housingOverride/(b.size||1):d.housing,foodRate:(d.foodRate||0)*(b.outputMultiplier||1)},b.size||1):'';
       el.innerHTML = panelHeader(escape(d?.name || '村落火塘')) + `<span class="tag">${status}</span>${b.status === 'building' ? `<div class="metrics">${metric('施工进度', number(b.progress), '%')}${metric('规模', b.size)}</div><div class="coverage"><i style="width:${b.progress}%"></i></div>` : `<div class="metrics">${effectsHTML||metric('规模',b.size||1)}${metric('所属聚落', escape(state.settlements.find(s => s.id === b.settlementId)?.name || state.name))}</div>`}${b.type==='lumber'?`<div class="metrics">${metric('周边剩余林木',number(E.forestRemaining(state,b.x,b.y)))}${metric('已采伐树木',state.forest.cut)}</div>`:''}${b.cost ? `<p class="section-label">已投入资源</p>${costsHTML(b.cost)}` : ''}<button id="buildingProposal" class="primary-button wide">${icon('policy')}拟定议案</button>`;
+      if(b.status==='complete'&&E.wallProtection[b.type])el.insertAdjacentHTML('beforeend',
+        `<div class="metrics">${metric('剩余保护',b.protectionLeft??E.wallProtection[b.type],'次')}</div>`);
+      const garrison=state.startMode!=='governance'&&CivilWarfare.garrisonStatus(state,b);
+      if(garrison){
+        el.insertAdjacentHTML('beforeend',`<section class="feedback-card"><h3>建筑驻军</h3>
+          <p>驻军 ${garrison.count} / ${garrison.capacity} 人 · 可调配 ${garrison.free} 人</p>
+          <p>驻军参与本地防御，并从出征兵力中扣除。</p>
+          <form id="garrisonForm"><label class="form-label" for="garrisonCount">驻军人数</label>
+          <input class="government-select" id="garrisonCount" type="number" min="0" max="${garrison.maximum}" step="1" required value="${garrison.count}">
+          <button class="primary-button wide" type="submit">更新驻军</button></form></section>`);
+        $('garrisonForm').onsubmit=event=>{
+          event.preventDefault();
+          actionFeedback(CivilWarfare.setGarrison(state,b.id,$('garrisonCount').valueAsNumber));
+          $('garrisonCount')?.focus();
+        };
+      }
       if(E.craftProducts[b.type])el.insertAdjacentHTML('beforeend',`<p class="craft-products">工艺产物 · ${E.craftProducts[b.type].map(escape).join(' · ')}</p>`);
       if(b.status==='demolishing')el.insertAdjacentHTML('beforeend',`<div class="metrics">${metric('拆除进度',number(b.demolition.progress),'%')}${metric('剩余工期',number(b.demolition.years*(1-b.demolition.progress/100),1),'年')}</div><div class="coverage"><i style="width:${b.demolition.progress}%"></i></div>`);
       else if(b.type!=='fire'){
@@ -759,7 +1401,7 @@
     if ($('regionExplore')) $('regionExplore').onclick = () => { const result = E.explore(state, selected.x, selected.y); if (!result.ok) feedback('探索队尚未出发', result.message); else { changed();panel='exploration';renderPanel();toast(`探索队已出发 · ${number(result.duration,1)} 年`); } };
   }
   function buildingEffects(definition,size) {
-    return [['housing','居住承载','人'],['foodRate','粮食产能','/年'],['woodRate','木材产能','/年'],['stoneRate','石材产能','/年'],['knowledgeRate','知识产能','/年'],['defense','防御能力',''],['productivity','生产效率',''],['admin','行政能力',''],['stability','公众信任',''],['treasuryRate','公共收入产能','/年'],['foodEfficiency','粮食加工效率','%'],['constructionBonus','建设效率','%']].filter(([key])=>definition[key]&&(key!=='treasuryRate'||hasCurrency())).map(([key,label,unit])=>metric(label,signed(definition[key]*size*(['foodEfficiency','constructionBonus'].includes(key)?100:1)),unit)).join('');
+    return [['housing','居住承载','人'],['foodRate','粮食产能','/年'],['woodRate','木材产能','/年'],['stoneRate','石材产能','/年'],['knowledgeRate','知识产能','/年'],['defense','防御能力',''],['productivity','生产效率',''],['admin','行政能力',''],['stability','公众信任',''],['treasuryRate','公共收入产能','/年'],['foodEfficiency','粮食加工效率','%'],['constructionBonus','建设效率','%']].filter(([key])=>definition[key]&&(key!=='treasuryRate'||hasCurrency())).map(([key,label,unit])=>metric(label,signed(definition[key]*size*(['foodEfficiency','constructionBonus'].includes(key)?100:key==='knowledgeRate'?E.knowledgeGainFactor:1)),unit)).join('');
   }
   function feedback(title, body, kind = 'report') {
     if(state.events.some(e=>e.title===title&&e.body===body))return;
@@ -768,6 +1410,13 @@
   }
   function showNextEvent() {
     if (!inGame || !$('dialogBackdrop').classList.contains('hidden')) return;
+    const quiet=e=>E.eventPriority(e)!=='major'&&(e.data?.review||e.data?.charter||e.data?.proposalId);
+    const briefs=state.events.filter(e=>quiet(e)&&e.data.review);
+    if(briefs.length&&!state.events.some(e=>E.eventPriority(e)==='major')){
+      const brief=briefs[0];
+      toast(briefs.length>1?briefs.length+' 份施政简报已收入报告':brief.title+' · '+brief.body.split('。')[0],5200);
+    }
+    state.events=state.events.filter(e=>!quiet(e));
     const seated = state.startMode === 'governance' && CivilResidence.isSeated();
     state.events=state.events.filter(e=>readableEvent(e)&&(!seated||E.eventPriority(e)==='major'||e.data?.governanceEmergency));
     const pending=state.governance?.emergency?.active?state.events.filter(e=>e.data?.governanceEmergency):state.events;
@@ -787,7 +1436,15 @@
     const eventView = current.kind !== 'report' ? '' : data.population != null ? `<div class="event-data"><span>${icon('people')}<b>${number(data.population)}</b><small>人口</small></span><span>${icon('food')}<b>${number(Math.floor(data.food))}</b><small>粮食</small></span><span>${icon('report')}<b>${number(data.knowledge, 1)}</b><small>知识</small></span></div>` : data.progress != null ? `<div class="coverage" title="记录时施工进度 ${number(data.progress)}%"><i style="width:${Math.min(100, Math.max(0, data.progress))}%"></i></div>` : '';
     const e = $('eventPopup'); e.className = `event-popup glass ${majorEventVisible?'important':''} ${current.kind === 'failure' ? 'failure' : ''} ${urgent?'urgent-letter':''}`;
     e.setAttribute('role',majorEventVisible?'alertdialog':'status');e.setAttribute('aria-modal',String(majorEventVisible));e.setAttribute('aria-labelledby','eventTitle');
-    e.innerHTML = `<div class="event-meta"><span>${urgent?'紧急信件 · 市政秘书处':majorEventVisible?'重要公告':kinds[current.kind] || '新消息'}</span><span>${date(current.time)}</span></div><h3 id="eventTitle">${escape(current.title)}</h3><p>${escape(current.body)}</p>${eventView}<footer><span>${state.events.length > 1 ? `另有 ${state.events.length - 1} 条消息` : String(current.id).startsWith('ui-') ? '操作反馈' : '已收录到沿途记录'}</span>${data.warDeclaration&&state.startMode!=='governance'?`<button id="eventWar">${state.warfare.wars.find(w=>w.nationId===data.nationId)?.goalChosen?'战事目标':'应战目的'}</button>`:''}${data.unrest?`<button id="eventUnrest">社会事务</button>`:''}${data.economicCrisis?`<button id="eventEconomy">经济调控</button>`:''}${data.resourceAlert?`<button id="eventResources">${icon('warehouse')}账册</button>`:''}${building || Number.isFinite(data.x) ? `<button id="locateEvent" title="在地图中查看发生地" aria-label="在地图中查看发生地">${icon('compass')}</button>` : ''}${data.letterId?'<button id="eventLetter">查看来信</button>':''}${data.governanceEmergency&&CivilGovernanceEmergency.view(state)?'<button id="eventEmergency">处理危机</button>':''}<button id="ackEvent">知道了 ${icon('check')}</button></footer>`;
+    e.innerHTML = `<div class="event-meta"><span>${urgent?'紧急信件 · 市政秘书处':majorEventVisible?'重要公告':kinds[current.kind] || '新消息'}</span><span>${date(current.time)}</span></div><h3 id="eventTitle">${escape(current.title)}</h3>${data.turningPoint?`<p><strong>起因</strong>　${escape(data.cause)}</p><p><strong>影响</strong>　${escape(data.impact)}</p>`:`<p>${escape(current.body)}</p>`}${eventView}<footer><span>${state.events.length > 1 ? `另有 ${state.events.length - 1} 条消息` : String(current.id).startsWith('ui-') ? '操作反馈' : '已收录到沿途记录'}</span>${data.warDeclaration&&state.startMode!=='governance'?`<button id="eventWar">${state.warfare.wars.find(w=>w.nationId===data.nationId)?.goalChosen?'战事目标':'应战目的'}</button>`:''}${data.turningPoint&&pageAvailable(data.group)?`<button id="eventReview">查看${({policy:'国策',economy:'经济',hostile:'势力'})[data.group]}</button>`:''}${data.unrest?`<button id="eventUnrest">社会事务</button>`:''}${data.economicCrisis?`<button id="eventEconomy">经济调控</button>`:''}${data.resourceAlert?`<button id="eventResources">${icon('warehouse')}账册</button>`:''}${building || Number.isFinite(data.x) ? `<button id="locateEvent" title="在地图中查看发生地" aria-label="在地图中查看发生地">${icon('compass')}</button>` : ''}${data.letterId?'<button id="eventLetter">查看来信</button>':''}${data.governanceEmergency&&CivilGovernanceEmergency.view(state)?'<button id="eventEmergency">处理危机</button>':''}<button id="ackEvent">知道了 ${icon('check')}</button></footer>`;
+    if (current.kind === 'milestone' && data.stage) {
+      cue('stage');
+      if (!reducedMotion.matches) $('eventTitle').animate?.([
+        { opacity: .65, transform: 'translateY(4px)' },
+        { opacity: 1, transform: 'translateY(0)' }
+      ], { duration: 480, easing: 'ease-out' });
+    }
+    if($('eventReview'))$('eventReview').onclick=()=>{$('ackEvent').click();closePanel();openPanel(data.group);};
     if($('eventEmergency'))$('eventEmergency').onclick=()=>{$('ackEvent').click();if(panel==='cabinet')renderPanel();else openPanel('cabinet');};
     if($('eventLetter'))$('eventLetter').onclick=()=>{$('ackEvent').click();openPanel('cabinet');};
     $('ackEvent').onclick = () => { state.events=state.events.filter(e=>e.id!==current.id);activePopup=null;showNextEvent();dirty=true; };
@@ -803,22 +1460,50 @@
     };
     $('onboarding').classList.add('hidden');
   }
-  function toast(message) { clearTimeout(toastTimer); $('toastRegion').textContent = message; $('toastRegion').classList.remove('hidden'); toastTimer = setTimeout(() => $('toastRegion').classList.add('hidden'), 2600); }
+  function toast(message,duration=2600) { clearTimeout(toastTimer); $('toastRegion').textContent = message; $('toastRegion').classList.remove('hidden'); toastTimer = setTimeout(() => $('toastRegion').classList.add('hidden'), duration); }
   function changed() { dirty = true; world.setState(state); updateHUD(); showNextEvent(); }
   function updateHUD() {
     if (!inGame) return;
     const s = E.stats(state);
+    $('hud').querySelectorAll('[data-panel]').forEach(button => {
+      const key = button.dataset.panel;
+      button.classList.toggle('hidden', !pageAvailable(key) || (key === 'build' && state.startMode === 'governance'));
+    });
+    if (panel && !pageAvailable(panel)) closePanel();
+    updateSettlementFocus();
     $('hud').classList.toggle('currency-era',hasCurrency());
     $('settlementName').textContent = state.name; $('stageLabel').textContent = s.stage;
-    ['population', 'food', 'wood', 'stone', 'treasury'].forEach(key => $(`${key}Value`).textContent = number(Math.floor(s[key])));
+    for(const key of ['population','food','wood','stone','treasury']){
+      const value=$(key+'Value'),people=key==='population';
+      value.textContent=number(Math.floor(s[key]));
+      let flow=$(key+'Trend');
+      if(!flow){
+        flow=document.createElement('span');
+        flow.id=key+'Trend';
+        flow.className='hud-trend';
+        value.parentElement.append(flow);
+      }
+      const rate=netFlow(s,key);
+      const compact=v=>Math.abs(v)>=10000?number(v/10000,1)+'万':number(v,1);
+      flow.textContent=people?'可住 '+compact(s.housing):(Math.abs(rate)<.005?'0':(rate>0?'+':'−')+(Math.abs(rate)<.1?number(Math.abs(rate),2):compact(Math.abs(rate))))+'/年';
+      flow.dataset.direction=people||Math.abs(rate)<.005?'flat':rate>0?'up':'down';
+      flow.title=people?'住房承载 '+number(s.housing)+' 人':'净收支 '+signed(rate,2)+'/年';
+    }
     document.querySelector('[data-stat="treasury"]').classList.toggle('hidden',!hasCurrency());
     $('yearLabel').textContent = date(state.year);
     const governed = state.startMode === 'governance';
     document.querySelector('.speed-options').classList.toggle('hidden', governed);
     $('seasonLabel').textContent = playing ? `${governed ? 1 : speed}×` : '暂停';
     $('playUse').setAttribute('href', playing ? '#i-pause' : '#i-play');
-    $('playButton').setAttribute('aria-label', playing ? '暂停时间' : '开始时间');
-    document.querySelectorAll('[data-speed]').forEach(b => b.classList.toggle('active', +b.dataset.speed === speed));
+    const action=playing?'暂停时间':'推进时间';
+    $('playButton').setAttribute('aria-label',action);
+    $('playButton').title=action+'（空格）';
+    document.querySelectorAll('[data-speed]').forEach(b => {
+      const active=+b.dataset.speed===speed;
+      b.classList.toggle('active',active);
+      b.setAttribute('aria-pressed',String(active));
+      b.title=b.dataset.speed+' 倍速'+(playing?'':'（当前暂停）');
+    });
     $('reportBadge').classList.toggle('hidden', !state.history[0] || state.history[0].id === lastReadHistory);
     if(panel==='reform'){const share=E.currencyShare(state)*100,label=$('currencyCoverageLabel'),bar=$('currencyCoverageBar');if(label)label.textContent='货币普及 '+number(share,1)+'%';if(bar)bar.style.width=share+'%';const reformBar=$('activeReform')?.querySelector('.coverage i');if(reformBar&&state.reformProcess){const p=state.reformProcess,progress=CivilStatecraft.curve(Math.max(0,state.elapsed-p.started)*30/p.years)*100;reformBar.style.width=progress+'%';$('activeReform').querySelector('.tag').textContent='改革落实 '+number(progress,1)+'%';const remaining=$('activeReform').querySelector('.reform-preview-values b');if(remaining)remaining.textContent=number(Math.max(0,p.years-state.elapsed+p.started),1)+' 年';}else if(reformBar){reformBar.style.width='100%';$('activeReform').querySelector('.tag').textContent='改革完成';}}
     if (panel === 'proposals') document.querySelectorAll('[data-policy]').forEach(b => { const p = state.policies[b.dataset.policy]; if (p?.active) { const progress = b.querySelector('.coverage i'); if (progress) progress.style.width = `${p.coverage}%`; const line = b.querySelector('.costs'); if (line) line.textContent = `覆盖 ${number(p.coverage)}% · 正在渐进实施`; } });
@@ -851,23 +1536,60 @@
   $('menuButton').onclick = menuDialog;
   document.querySelectorAll('[data-panel]').forEach(b => b.onclick = () => openPanel(b.dataset.panel));
   document.querySelectorAll('[data-stat]').forEach(b => b.onclick = () => openPanel(b.dataset.stat === 'treasury' ? 'budget' : b.dataset.stat));
-  document.querySelectorAll('[data-level]').forEach(b => b.onclick = () => world.setZoom({ world: .27, region: .65, village: 1.85 }[b.dataset.level]));
+  function updateSettlementFocus() {
+    const chooser = $('settlementFocus'), cities = state.settlements;
+    chooser.classList.toggle('hidden', cities.length < 2);
+    document.querySelector('[data-level="village"]').classList.toggle('hidden', cities.length > 1);
+    const options = cities.map(city => `<option value="${escape(city.id)}">${escape(city.name)}</option>`).join('');
+    if (chooser.dataset.options !== options) {
+      chooser.innerHTML = '<option value="">聚落</option>' + options;
+      chooser.dataset.options = options;
+    }
+  }
+  function focusSettlement(city = state.settlements[0]) {
+    world.centerOn(city.x, city.y);
+    world.setZoom(1.85);
+    const biome = CivilTerrain.sample(city.x, city.y, state.seed, state.geographyVersion || 1).biome;
+    $('mapSubtitle').textContent = `${city.name} · ${biome}`;
+    closePanel();
+  }
+  document.querySelectorAll('[data-level]').forEach(b => b.onclick = () => {
+    if (b.dataset.level === 'village') focusSettlement();
+    else world.setZoom({ world: .27, region: .65 }[b.dataset.level]);
+  });
+  $('settlementFocus').onchange = event => {
+    const city = state.settlements.find(city => city.id === event.target.value);
+    event.target.value = '';
+    if (city) focusSettlement(city);
+  };
   $('zoomOut').onclick = () => world.zoomBy(1 / 1.4);
   $('zoomIn').onclick = () => world.zoomBy(1.4);
-  $('homeView').onclick = () => { world.centerOn(); world.setZoom(1.85); };
+  $('homeView').onclick = () => focusSettlement();
   $('playButton').onclick = () => { playing = !playing; updateHUD(); };
-  document.querySelectorAll('[data-speed]').forEach(b => b.onclick = () => { if (state.startMode === 'governance') return; speed = +b.dataset.speed; updateHUD(); });
+  document.querySelectorAll('[data-speed]').forEach(b => b.onclick = () => { if (state.startMode === 'governance') return; speed = +b.dataset.speed; updateHUD(); if(!playing)toast(`已选 ${speed}× · 时间仍暂停`); });
   $('exploreButton').onclick = () => openPanel('exploration');
-  $('cancelPlacement').onclick = cancelPlacement;
+  $('cancelPlacement').onclick = leavePlacement;
   $('dismissGuide').onclick = () => { guideDismissed = true; $('onboarding').classList.add('hidden'); };
-  $('dialogBackdrop').addEventListener('click', e => { if (e.target === $('dialogBackdrop')) closeDialog(); });
+  $('dialogBackdrop').addEventListener('click', e => { if (e.target === $('dialogBackdrop')) backDialog(); });
   document.addEventListener('keydown', e => {
+    if(battlefield)return;
     if(majorEventVisible&&$('dialogBackdrop').classList.contains('hidden')){
       if(e.key==='Escape'){e.preventDefault();$('ackEvent')?.click();return;}
       if(e.key==='Tab'){const f=[...$('eventPopup').querySelectorAll('button')],first=f[0],last=f.at(-1);if(e.shiftKey&&(document.activeElement===first||!$('eventPopup').contains(document.activeElement))){e.preventDefault();last?.focus();}else if(!e.shiftKey&&(document.activeElement===last||!$('eventPopup').contains(document.activeElement))){e.preventDefault();first?.focus();}return;}
       if(!/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
     }
-    if (e.key === 'Escape') { closeDialog(); cancelPlacement(); closePanel(); return; }
+    if (e.key === 'Escape') {
+      if(e.isComposing)return;
+      e.preventDefault();
+      if(e.repeat)return;
+      if(!$('dialogBackdrop').classList.contains('hidden'))backDialog();
+      else if(placement?.type==='planning'&&$('planningPan').getAttribute('aria-pressed')==='true')$('planningPan').click();
+      else if(placement?.type==='planning'&&placement.anchor)$('planningUndo').click();
+      else if(placement)leavePlacement();
+      else if(panel&&$('backToBuild')&&!$('detailPanel').classList.contains('hidden'))$('backToBuild').click();
+      else if(panel)closePanel();
+      return;
+    }
     if (!$('dialogBackdrop').classList.contains('hidden') && e.key === 'Tab') {
       const focusable = [...$('dialog').querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled)')];
       const first = focusable[0], last = focusable.at(-1);
@@ -882,14 +1604,21 @@
     else if (e.key.toLowerCase() === 'r') openPanel('report');
     else if (e.key.toLowerCase() === 'e' && $('residence').classList.contains('hidden')) $('exploreButton').click();
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(true); lastFrame = 0; } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { persist(true); lastFrame = 0; ambienceProfile = ''; setAmbience(0, 0, 0); } else { ambienceProfile = ''; } });
   window.addEventListener('beforeunload', () => persist(true));
   const exitMineralLayer=document.createElement('button');exitMineralLayer.id='exitMineralLayer';exitMineralLayer.className='primary-button hidden';exitMineralLayer.textContent='关闭矿产图';$('mapControls').prepend(exitMineralLayer);exitMineralLayer.onclick=()=>{world.setLayer('natural');exitMineralLayer.classList.add('hidden');if(panel==='minerals')renderPanel();};
   function frame(now) {
+    if (enteringWorld) {
+      if (inGame) world.render(now);
+      requestAnimationFrame(frame);
+      return;
+    }
+    if(inGame&&!battlefield&&state.warfare&&CivilWarfare.battleStatus(state).active)openBattlefield(CivilWarfare.battleStatus(state).warId);
     exitMineralLayer.classList.toggle('hidden',!inGame||world.layer!=='minerals');
+    updateAmbience(now);
     const workStart=performance.now(),frameMs=lastFrame?now-lastFrame:16.7;
     const dt = lastFrame ? Math.min((now - lastFrame) / 1000, .25) : 0; lastFrame = now;
-    if(inGame&&playing&&lastFrame&&frameMs>0&&frameMs<5000&&!majorEventVisible&&!document.hidden&&$('dialogBackdrop').classList.contains('hidden')&&state.startMode==='governance'){
+    if(inGame&&playing&&!battlefield&&lastFrame&&frameMs>0&&frameMs<5000&&!majorEventVisible&&!document.hidden&&$('dialogBackdrop').classList.contains('hidden')&&state.startMode==='governance'){
       dirty=true;
       if(CivilGovernanceEmergency.advance(state,frameMs/1000)){
         if(panel==='cabinet')renderPanel();
@@ -897,7 +1626,7 @@
         persist(true);
       }
     }
-    if (inGame && playing && !majorEventVisible && $('dialogBackdrop').classList.contains('hidden') && !document.hidden) { E.tick(state, dt * 100 / 3600 * (state.startMode === 'governance' ? governanceSpeed() : speed),{deferForeign:true}); dirty = true; }
+    if (inGame && playing && !battlefield && !majorEventVisible && $('dialogBackdrop').classList.contains('hidden') && !document.hidden) { E.tick(state, dt * 100 / 3600 * (state.startMode === 'governance' ? governanceSpeed() : speed),{deferForeign:true}); dirty = true; }
     world.render(now);
     if(inGame&&!document.hidden&&E.updateForeign(state,{now,frameMs,workMs:performance.now()-workStart}))dirty=true;
     if (inGame && now - lastUI > 300) { lastUI = now; updateHUD(); showNextEvent(); }
@@ -910,5 +1639,5 @@
   CivilResidence.mount(()=>state,key=>{panel=key;renderPanel();},()=>{dirty=true;});
   $('officeButton').onclick=()=>{closePanel();CivilResidence.show(true);};
   renderStart(); requestAnimationFrame(frame);
-  window.CivilApp = { get state() { return state; }, get world() { return world; }, get playing() { return playing; }, get speed() { return state.startMode === 'governance' ? governanceSpeed() : speed; }, get inGame() { return inGame; }, save: persist, tick(years) { E.tick(state, years); changed(); if (panel) renderPanel(); }, openPanel, closePanel, startNew(seed = 48271, name = '溪岸',mode='village') { startGame(E.create(seed, name,mode)); }, get saves() { return saves.map(s => ({ id: s.id, name: s.state.name,mode:s.state.startMode||'village' })); } };
+  window.CivilApp = { get state() { return state; }, get world() { return world; }, get playing() { return playing; }, get speed() { return state.startMode === 'governance' ? governanceSpeed() : speed; }, get inGame() { return inGame; }, save: persist, tick(years) { E.tick(state, years); changed(); if (panel) renderPanel(); }, openPanel, closePanel, startNew(seed = 48271, name = '溪岸',mode='village') { startGame(E.create(seed, name,mode)); }, get saves() { return saves.map(s => ({ id: s.id, name: slotTitle(s),mode:s.state.startMode||'village' })); } };
 })();

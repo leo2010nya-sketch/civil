@@ -35,7 +35,7 @@ try{
  await delay(5500);await ev(`if(CivilApp.playing)document.getElementById('playButton').click();true`);
  await check('the actual animation loop advances player time and batches foreign development',`CivilApp.state.elapsed>qaLiveStart&&(CivilApp.state.simulation.runs.foreignDevelopment||0)>qaLiveRuns&&CivilEngine.foreignTiming(CivilApp.state).intervalMs>=1000&&CivilEngine.foreignTiming(CivilApp.state).intervalMs<=5000`);
  await ev(`CivilEngine.tick(CivilApp.state,.3,{deferForeign:true});CivilApp.save(true);true`);const saved=await ev(`({pending:CivilApp.state.simulation.foreignPending,foreign:JSON.stringify(CivilApp.state.neighbors)})`);
- await b.reload();await click('#continueButton');
+ await b.reload();await click('#continueButton');await b.waitForWorldEntry();
  await check('save reload preserves queued game time and all country assets stocks and progress',`Math.abs((CivilApp.state.simulation.foreignPending||0)-${saved.pending})<1e-8&&JSON.stringify(CivilApp.state.neighbors)===${JSON.stringify(saved.foreign)}`);
  assert.equal(b.errors.length,0,JSON.stringify(b.errors));checks.push('no browser runtime exceptions');
  await writeFile('artifacts/v52-browser-results.json',JSON.stringify({passed:checks.length,checks,errors:b.errors},null,2)+'\n');console.log(`${checks.length} shared foreign rules browser checks passed.`);

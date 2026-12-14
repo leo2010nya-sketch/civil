@@ -60,7 +60,7 @@ try{
  await check('reform starts as a visible process without instantly replacing the institution',`CivilApp.state.institutions.governance==='council'&&CivilApp.state.reformProcess?.choice==='representative'&&!!document.getElementById('activeReform')&&document.querySelector('[data-reform="property"]').disabled`);
  await b.screenshot('artifacts/v32-03-reform.png');
  await ev('CivilApp.tick(1);CivilApp.save(true);true');const pending=await ev('CivilApp.state.reformProcess');
- await b.reload();await click('#continueButton');await clear();await panel('reform');
+ await b.reload();await click('#continueButton');await b.waitForWorldEntry();await clear();await panel('reform');
  assert.deepEqual(await ev('CivilApp.state.reformProcess'),pending);checks.push('save reload preserves the pending reform and its resistance');
  await ev(`CivilApp.tick(${pending.years+1});true`);await clear();
  await check('the new institution takes effect after implementation completes',`CivilApp.state.institutions.governance==='representative'&&!CivilApp.state.reformProcess&&!document.getElementById('activeReform')`);

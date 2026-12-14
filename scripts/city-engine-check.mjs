@@ -35,8 +35,8 @@ check('seeded city and surrounding countries have reproducible land positions ac
  for(const seed of [0,1,19,48271,2147483646]){
   const a=city(seed),b=city(seed),home=a.settlements[0];
   assert.deepEqual(clone(a.neighbors.map(n=>[n.id,n.x,n.y])),clone(b.neighbors.map(n=>[n.id,n.x,n.y])));
-  for(const n of a.neighbors){assert.ok(!T.sample(n.x,n.y,seed).water);assert.ok(Math.hypot(n.x-home.x,n.y-home.y)>300);}
-  for(const building of a.buildings)assert.ok(!T.sample(building.x,building.y,seed).water,`${seed}: ${building.type} on water`);
+  for(const n of a.neighbors){assert.ok(!T.sample(n.x,n.y,seed,a.geographyVersion).water);assert.ok(Math.hypot(n.x-home.x,n.y-home.y)>300);}
+  for(const building of a.buildings)assert.ok(!T.sample(building.x,building.y,seed,a.geographyVersion).water,`${seed}: ${building.type} on water`);
   assert.ok(Math.hypot(a.neighbors[0].x-a.neighbors[1].x,a.neighbors[0].y-a.neighbors[1].y)>300);
  }
 });

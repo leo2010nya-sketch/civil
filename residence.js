@@ -42,7 +42,13 @@ function animate(){if(frameId)return;last=performance.now();frameId=requestAnima
 const walkX=12, walkY=22;
 const footstepSpacing = 48; // Two footfalls per eight-frame walk cycle.
 let footstepSamples, nextFootstep = 0;
+let soundEnabled = true;
+function setSound(enabled){
+ soundEnabled = enabled;
+ if(!enabled) footstepSamples?.forEach(sample=>sample.pause());
+}
 function playFootstep(){
+ if(!soundEnabled)return;
  footstepSamples ??= [1,2,3,4].map(number=>{
   const sample=new Audio('assets/audio/office-step-'+number+'.ogg');
   sample.volume=.28;
@@ -100,5 +106,5 @@ function paint(){updateInteraction();root.CivilOfficePixels?.draw();const r=init
 function show(visible){if(!host)return;const s=getState();visible=visible&&s.startMode==='governance';host.classList.toggle('hidden',!visible);keys.clear();if(visible){ensureHall(s);const r=initialize(s);if(!root.CivilOfficePixels.canStand(r.x,r.y)){r.x=50;r.y=88;}paint();}else{target=null;path=[];host.classList.remove('seated');updateInteraction();}document.getElementById('officeButton')?.classList.toggle('hidden',s.startMode!=='governance');}
 function archiveHTML(s){const r=initialize(s),period=Math.floor(s.elapsed/50),available=period>=1&&!r.diary.some(d=>d.period===period);return `<label class="form-label">人物姓名<input id="residentNameInput" maxlength="24" value="${escape(r.name)}"></label><button id="saveResidentName" class="primary-button">保存姓名</button><h3>玩家日记</h3>${available?'<textarea id="diaryText" maxlength="6000" rows="7" placeholder="写下这五十年的选择与感受"></textarea><button id="saveDiary" class="primary-button">保存本期日记</button>':`<p>下一次记录：纪元 ${(period+1)*50} 年</p>`}${r.diary.map(d=>`<article class="archive-entry"><small>纪元 ${Math.floor(d.year)} 年</small><p>${escape(d.text)}</p></article>`).join('')}<h3>重要记录</h3>${s.history.filter(h=>h.kind==='milestone'||h.priority==='major'||h.data?.priority==='major').slice(0,80).map(h=>`<article class="archive-entry"><small>纪元 ${Math.floor(h.time)} 年</small><h4>${escape(h.title)}</h4><p>${escape(h.body)}</p></article>`).join('')}<h3>已归档报告</h3>${r.reports.map(report=>`<article class="archive-entry"><h4>${escape(report.title)}</h4><p>${escape(report.text)}</p></article>`).join('')}<h3>紧急信件存档</h3>${r.urgent.slice(0,60).map(h=>`<article class="archive-entry"><h4>${escape(h.title)}</h4><p>${escape(h.body)}</p></article>`).join('')}`;}
 function isSeated(){return !!host&&!host.classList.contains('hidden')&&host.classList.contains('seated');}
-root.CivilResidence={isSeated,initialize,writeDiary,ensureHall,mount,show,archiveHTML};
+root.CivilResidence={setSound,isSeated,initialize,writeDiary,ensureHall,mount,show,archiveHTML};
 })(window);

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="900" height="760" viewBox="0 0 900 760" role="img" aria-labelledby="title">
+<title id="title">A white pelican in a red scarf riding a turquoise bicycle</title>
+<defs>
+  <g id="wheel">
+    <path stroke="#89abae" stroke-width="3" d="M119 0L-119 0 M112 41L-112 -41 M91 76L-91 -76 M60 103L-60 -103 M21 117L-21 -117 M-21 117L21 -117 M-59 103L59 -103 M-91 76L91 -76 M-112 41L112 -41"/>
+    <circle r="126" stroke-width="18"/>
+    <circle r="117" stroke="#f6c56c" stroke-width="4"/>
+    <circle r="14" fill="white"/>
+  </g>
+  <path id="frame" d="M235 567L363 411L440 567H235M363 411L607 400L440 567M590 348L652 567"/>
+</defs>
+<rect width="900" height="760" fill="#fff8e7"/>
+<circle cx="441" cy="370" r="324" fill="#c6eee6"/>
+<circle cx="273" cy="184" r="85" fill="#ffce60"/>
+<ellipse cx="446" cy="704" rx="367" ry="15" fill="#b3d7cd"/>
+<g fill="none" stroke="#18354a" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+  <path stroke="#63b9b5" d="M64 366H179M104 397H148M40 557H71M24 582H60"/>
+  <use xlink:href="#wheel" x="235" y="567"/>
+  <use xlink:href="#wheel" x="652" y="567"/>
+  <use xlink:href="#frame" stroke-width="21"/>
+  <use xlink:href="#frame" stroke="#0caa9f" stroke-width="10"/>
+  <path stroke-width="13" d="M363 411L345 374M600 377L586 322Q582 300 608 300H637"/>
+  <path stroke-width="20" d="M602 300H639"/>
+  <path fill="#a65142" d="M288 364Q356 347 413 368Q423 385 370 386H318Q292 386 288 364Z"/>
+  <circle cx="440" cy="567" r="38" fill="#fff6da"/>
+  <path stroke-width="12" d="M405 630L475 504M380 631H432M454 505H504"/>
+  <circle cx="440" cy="567" r="9" fill="#f5ac40"/>
+  <path fill="#ef8c35" d="M437 342L523 409Q535 419 522 435L481 478Q508 474 520 498H453L490 427L405 368Z"/>
+  <path fill="#fffef4" d="M244 310L156 255L244 266Q297 223 389 246C442 257 395 154 445 91Q424 82 417 63L470 71Q455 55 462 40L499 62C584 50 621 150 547 192C506 224 551 260 519 319Q479 392 339 373Q279 364 244 310Z"/>
+  <path fill="#cee1e5" stroke="none" d="M274 321Q430 380 507 303Q477 379 340 369Q297 359 274 321"/>
+  <path fill="#ffb634" d="M342 351Q365 333 387 362L447 463Q456 478 447 498L404 594Q434 593 455 624H369L414 483Z"/>
+  <path stroke-width="4" d="M404 606L428 623M391 610L402 623"/>
+  <path fill="#ff8946" d="M511 148Q541 300 795 202L833 180L561 132Z"/>
+  <path stroke="#ffd580" stroke-width="6" d="M555 194Q595 235 696 219"/>
+  <path fill="#ffc445" d="M512 147L554 116Q671 122 817 165Q855 175 831 204L818 184Q663 181 512 147Z"/>
+  <path stroke="#fff1ac" d="M576 134Q651 140 726 158"/>
+  <circle cx="518" cy="115" r="23" fill="#fff"/>
+  <circle cx="526" cy="115" r="11" fill="#18354a"/>
+  <circle cx="529" cy="111" r="4" fill="white" stroke="none"/>
+  <path d="M488 85Q499 76 511 80" stroke-width="5"/>
+  <g fill="#f65348">
+    <path d="M435 229C319 250 261 131 112 176L163 199L122 230C235 178 311 281 435 247Z"/>
+    <path d="M414 211Q462 237 523 219L531 249Q463 270 407 239Z"/>
+    <circle cx="417" cy="230" r="20"/>
+  </g>
+  <path fill="#254d64" d="M386 292Q311 372 193 321L237 301L182 294Q291 239 386 292Z"/>
+  <path fill="#fffef4" d="M224 277C363 175 444 280 509 283L600 284Q626 282 624 309Q618 321 605 309Q577 331 492 333Q424 342 367 309Q284 336 252 301L289 288Q254 297 224 277Z"/>
+  <path stroke="#99bcc5" stroke-width="5" d="M307 264Q338 252 367 267M327 285Q352 278 374 291M420 300Q463 316 505 309"/>
+  <path stroke-width="4" d="M606 309L605 300"/>
+</g>
+</svg>

@@ -12,7 +12,7 @@ try{
  await click('#newGameButton');
  await check('new game calls the two modes 开拓 and 继承',`document.querySelector('[data-start-mode="village"] strong').textContent==='开拓'&&document.querySelector('[data-start-mode="city"] strong').textContent==='继承'`);
  await b.screenshot('artifacts/v41-00-modes.png');
- await click('[data-start-mode="city"]');await ev(`document.getElementById('worldSeed').value='48271';document.getElementById('newGameForm').requestSubmit();true`);await clear();await ev(`CivilApp.state.buildings=CivilApp.state.buildings.filter(b=>b.type!=='bank');CivilApp.state.knowledge=125;CivilApp.state.buildings.push({id:'bank-prerequisite',type:'guildhall',status:'complete',size:1,x:CivilApp.state.settlements[0].x+20,y:CivilApp.state.settlements[0].y,settlementId:'home'});true`);
+ await click('[data-start-mode="city"]');await ev(`document.getElementById('worldSeed').value='48271';document.getElementById('newGameForm').requestSubmit();true`);await b.waitForWorldEntry();await clear();await ev(`CivilApp.state.buildings=CivilApp.state.buildings.filter(b=>b.type!=='bank');CivilApp.state.knowledge=125;CivilApp.state.buildings.push({id:'bank-prerequisite',type:'guildhall',status:'complete',size:1,x:CivilApp.state.settlements[0].x+20,y:CivilApp.state.settlements[0].y,settlementId:'home'});true`);
  await check('speed controls offer exactly 1x, 5x and 12x',`JSON.stringify([...document.querySelectorAll('[data-speed]')].map(b=>+b.dataset.speed))==='[1,5,12]'`);
  for(const speed of [1,5,12]){
   await click(`[data-speed="${speed}"]`);const start=await ev('({year:CivilApp.state.elapsed,time:performance.now()})');await click('#playButton');await delay(1000);await click('#playButton');const end=await ev('({year:CivilApp.state.elapsed,time:performance.now()})');
@@ -48,7 +48,7 @@ try{
  await b.viewport(390,844);await map(second.x,second.y);await click('#buildSettlement');
  await check('mobile naming dialog and primary actions stay inside the viewport',`(()=>{const r=document.getElementById('dialog').getBoundingClientRect(),b=document.getElementById('confirmSettlement').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&b.right<=innerWidth&&b.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth})()`);
  await b.screenshot('artifacts/v41-02-mobile-settlement.png');await click('#cancelSettlement');await b.viewport(1440,900);
- await ev('CivilApp.save(true);true');await b.reload();await click('#continueButton');await clear();
+ await ev('CivilApp.save(true);true');await b.reload();await click('#continueButton');await b.waitForWorldEntry();await clear();
  await check('save reload preserves named settlements expanded policies banking and 12x speed',`CivilApp.state.settlements.at(-1).name==='晨星港'&&CivilApp.state.proposals.find(p=>p.name==='六条治理安排').clauses.length===6&&CivilApp.state.buildings.some(b=>b.type==='bank'&&b.status==='complete')&&CivilApp.speed===12`);
  await click('[data-panel="hostile"]');
  await check('generated names are used by the actual diplomatic interface',`CivilApp.state.neighbors.every(n=>[...document.querySelectorAll('.nation-name')].some(e=>e.textContent.includes(n.name)))`);
@@ -58,7 +58,7 @@ try{
  await b.screenshot('artifacts/v41-03-commerce-buildings.png');await ev(`document.getElementById('qa-commerce-atlas').remove();true`);
  await click('#menuButton');await click('#returnStart');
  await check('continue save uses the renamed inheritance mode',`document.getElementById('continueMeta').textContent.includes('继承模式')&&!document.getElementById('continueMeta').textContent.includes('中世纪开局')`);
- await ev(`(()=>{const slots=JSON.parse(localStorage.getItem('civil.saves.v2'));slots[0].speed=300;localStorage.setItem('civil.saves.v2',JSON.stringify(slots));return true})()`);await b.reload();await click('#continueButton');await clear();
+ await ev(`(()=>{const slots=JSON.parse(localStorage.getItem('civil.saves.v2'));slots[0].speed=300;localStorage.setItem('civil.saves.v2',JSON.stringify(slots));return true})()`);await b.reload();await click('#continueButton');await b.waitForWorldEntry();await clear();
  await check('legacy 300x saves load at 12x with a visible active speed control',`CivilApp.speed===12&&document.querySelector('[data-speed="12"]').classList.contains('active')&&CivilApp.state.settlements.at(-1).name==='晨星港'`);
  assert.equal(b.errors.length,0,JSON.stringify(b.errors));checks.push('no browser runtime exceptions');
  console.log(JSON.stringify({passed:checks.length,checks,errors:b.errors},null,2));

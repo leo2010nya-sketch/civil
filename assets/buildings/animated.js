@@ -2,7 +2,7 @@
   'use strict';
 
   const image = new Image();
-  image.src = new URL('animated.png?v=4', document.currentScript.src).href;
+  image.src = new URL('animated.png?v=6', document.currentScript.src).href;
   // Tile order matches the reference sheet. Coordinates are in source pixels.
   const sprites = {
     fire:         { index: 0, anchor: [70, 69], scale: .32, smoke: [72, 18], glow: [72, 40, 19] },
@@ -17,23 +17,40 @@
     factory:      { index: 9, anchor: [90, 146], scale: .47, smoke: [140, 8] }
   };
   const tile = 192;
+  const density = 2;
+  const srcTile = tile * density;
   const textures = new Map();
-  function layer(c, x, y, dx=0, dy=0) {
+  function layer(c, x, y, dx=0, dy=0, smoothOverride=null) {
     const key = x + ':' + y;
     if (!textures.has(key)) {
-      const texture = document.createElement('canvas');
-      texture.width = texture.height = tile;
-      const ctx = texture.getContext('2d');
-      ctx.drawImage(image, x, y, tile, tile, 0, 0, tile, tile);
+      const full = document.createElement('canvas');
+      full.width = full.height = srcTile;
+      const fctx = full.getContext('2d');
+      fctx.imageSmoothingEnabled = false;
+      fctx.drawImage(image, x * density, y * density, srcTile, srcTile, 0, 0, srcTile, srcTile);
+      const art = document.createElement('canvas');
+      art.width = art.height = tile;
+      const actx = art.getContext('2d');
+      actx.imageSmoothingEnabled = false;
+      actx.drawImage(full, 0, 0, tile, tile);
       const small = document.createElement('canvas');
       small.width = small.height = tile / 2;
-      small.getContext('2d').drawImage(texture, 0, 0, tile / 2, tile / 2);
-      textures.set(key, [texture, small]);
+      const sctx = small.getContext('2d');
+      sctx.imageSmoothingEnabled = true;
+      sctx.imageSmoothingQuality = 'high';
+      sctx.drawImage(art, 0, 0, tile / 2, tile / 2);
+      textures.set(key, [full, art, small]);
     }
-    const [full, half] = textures.get(key);
+    const [full, art, small] = textures.get(key);
     const transform = c.getTransform();
-    const source = Math.hypot(transform.a, transform.b) < .65 ? half : full;
+    const tScale = Math.hypot(transform.a, transform.b);
+    const source = tScale >= .80 ? full : tScale >= .21 ? art : small;
+    const smooth = smoothOverride !== null ? smoothOverride : (tScale < .52);
+    c.save();
+    c.imageSmoothingEnabled = smooth;
+    c.imageSmoothingQuality = 'high';
     c.drawImage(source, dx, dy, tile, tile);
+    c.restore();
   }
 
   function draw(c, building, time, active, smoke) {
@@ -51,7 +68,7 @@
       c.save();
       c.translate(90, 68);
       c.rotate(phase * .00042);
-      layer(c, 0, 384, -90, -68);
+      layer(c, 0, 384, -90, -68, true);
       c.restore();
     } else if (motion === 'tram') {
       const travel = Math.sin(phase * .0007) * 14;

@@ -1,0 +1,176 @@
+/* 战场与沙盘界面 */
+.battle-root{
+  position:fixed;inset:0;z-index:1200;overflow:hidden;isolation:isolate;
+  background:#141008;color:#e9e0c8;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+  -webkit-user-select:none;user-select:none;
+}
+.battle-root.hidden{display:none}
+.battle-canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:default}
+.battle-root.dragging .battle-canvas{cursor:grabbing}
+.battle-root.in-battle .battle-canvas{cursor:grab}
+
+/* 顶栏 */
+.battle-top{
+  position:absolute;top:0;left:0;right:0;height:64px;display:flex;align-items:center;gap:18px;
+  padding:0 20px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(9,12,8,.86),rgba(9,12,8,.42) 70%,rgba(9,12,8,0));
+}
+.battle-top>*{pointer-events:auto}
+.bt-title{display:flex;flex-direction:column;gap:2px;min-width:180px}
+.bt-kicker{font-size:10px;letter-spacing:.28em;color:#9fb07a;text-transform:uppercase}
+.bt-title strong{font-size:17px;font-weight:600;letter-spacing:.04em;color:#f0e7cf}
+.bt-terrain{display:flex;gap:6px;align-items:center}
+.bt-terrain button{
+  height:30px;padding:0 14px;border-radius:8px;border:1px solid rgba(233,224,200,.18);
+  background:rgba(20,26,17,.55);color:#cfc7ae;font-size:12px;letter-spacing:.08em;cursor:pointer;
+  transition:border-color .15s,color .15s,background .15s;
+}
+.bt-terrain button:hover{border-color:rgba(217,180,94,.6);color:#f0e7cf}
+.bt-terrain button.active{background:rgba(217,180,94,.16);border-color:rgba(217,180,94,.75);color:#f6ecd2}
+.bt-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+.bt-chip{
+  font-size:11px;letter-spacing:.14em;padding:4px 10px;border-radius:999px;
+  border:1px solid rgba(233,224,200,.2);color:#bcae8c;
+}
+.bt-chip.live{border-color:rgba(214,106,86,.6);color:#f0b3a4;background:rgba(120,40,32,.25)}
+.bt-exit{
+  height:30px;padding:0 14px;border-radius:8px;cursor:pointer;font-size:12px;
+  border:1px solid rgba(233,224,200,.2);background:rgba(20,26,17,.55);color:#cfc7ae;
+}
+.bt-exit:hover{border-color:rgba(233,224,200,.45);color:#fff}
+
+/* 兵员栏 */
+.battle-roster{
+  position:absolute;top:78px;right:16px;bottom:104px;width:236px;display:flex;flex-direction:column;
+  background:linear-gradient(180deg,rgba(24,28,20,.94),rgba(18,22,15,.94));
+  border:1px solid rgba(233,224,200,.16);border-radius:14px;
+  box-shadow:0 18px 48px rgba(0,0,0,.45);backdrop-filter:blur(8px);
+  overflow:hidden;transition:opacity .2s,transform .2s;
+}
+.battle-roster.hidden{display:none}
+.roster-head{
+  display:flex;justify-content:space-between;align-items:baseline;
+  padding:14px 16px 10px;border-bottom:1px solid rgba(233,224,200,.1);
+}
+.roster-head span{font-size:12px;letter-spacing:.18em;color:#a9b287}
+.roster-head b{font-size:12px;color:#e9d9a9;font-weight:600}
+.roster-grouping{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 14px;font-size:12px;color:#e9d9a9}
+.roster-grouping[hidden]{display:none}
+.roster-grouping select{min-height:36px;background:#24291e;color:#eee4cb;border:1px solid #a9b287;border-radius:6px;padding-inline:6px}
+.roster-list{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+.roster-list::-webkit-scrollbar{width:6px}
+.roster-list::-webkit-scrollbar-thumb{background:rgba(233,224,200,.16);border-radius:3px}
+.roster-card{
+  display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;cursor:grab;
+  background:rgba(233,224,200,.05);border:1px solid rgba(233,224,200,.12);
+  transition:background .15s,border-color .15s,transform .12s;
+}
+.roster-card:hover{background:rgba(233,224,200,.1);border-color:rgba(217,180,94,.5);transform:translateX(-2px)}
+.roster-card:active{cursor:grabbing}
+.roster-card:not(.unavailable){touch-action:none}
+.roster-card.unavailable{cursor:default}
+.roster-card canvas{flex:0 0 auto;image-rendering:pixelated}
+.rc-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rc-text b{font-size:13px;font-weight:600;color:#eee4cb}
+.rc-text small{font-size:11px;color:#9e9a83}
+.roster-empty{margin:18px 8px;font-size:12px;line-height:1.7;color:#8d8a76;text-align:center}
+.roster-hint{
+  margin:0;padding:10px 14px 12px;border-top:1px solid rgba(233,224,200,.1);
+  font-size:11px;line-height:1.6;color:#807d6a;
+}
+
+/* 底部工具条 */
+.battle-tools{
+  position:absolute;left:50%;bottom:20px;transform:translateX(-50%);
+  display:flex;align-items:center;gap:22px;padding:9px 12px 9px 18px;border-radius:14px;
+  background:linear-gradient(180deg,rgba(24,28,20,.94),rgba(18,22,15,.94));
+  border:1px solid rgba(233,224,200,.16);box-shadow:0 14px 38px rgba(0,0,0,.45);
+  backdrop-filter:blur(8px);transition:opacity .2s,transform .2s;
+}
+.battle-tools.hidden{display:none}
+.tool-group{display:flex;align-items:center;gap:6px}
+.tool-label{font-size:11px;letter-spacing:.16em;color:#8f8c77;margin-right:4px}
+.battle-tools button,.battle-hud button,.br-actions button{
+  height:32px;padding:0 15px;border-radius:8px;cursor:pointer;font-size:12px;letter-spacing:.06em;
+  border:1px solid rgba(233,224,200,.2);background:rgba(233,224,200,.05);color:#d8d0b8;
+  transition:border-color .15s,background .15s,color .15s;
+}
+.battle-tools button:hover,.battle-hud button:hover,.br-actions button:hover{
+  border-color:rgba(217,180,94,.65);color:#fff;background:rgba(217,180,94,.1);
+}
+.battle-tools .primary,.br-actions .primary{
+  background:linear-gradient(180deg,#c9a95e,#a4873f);border-color:#d9b45e;color:#1c1708;font-weight:600;
+}
+.battle-tools .primary:hover,.br-actions .primary:hover{color:#141005;background:linear-gradient(180deg,#d9b96e,#b1944a)}
+
+/* 战斗 HUD */
+.battle-hud{
+  position:absolute;left:50%;bottom:20px;transform:translateX(-50%);
+  display:flex;align-items:center;gap:26px;padding:10px 18px;border-radius:14px;
+  background:linear-gradient(180deg,rgba(24,28,20,.94),rgba(18,22,15,.94));
+  border:1px solid rgba(233,224,200,.16);box-shadow:0 14px 38px rgba(0,0,0,.45);
+  backdrop-filter:blur(8px);
+}
+.battle-hud.hidden{display:none}
+.hud-side{display:flex;flex-direction:column;gap:5px;min-width:170px}
+.hud-label{display:flex;justify-content:space-between;align-items:baseline;font-size:11px;letter-spacing:.1em}
+.hud-label b{font-weight:600}
+.hud-side.player .hud-label b{color:#a9cde9}
+.hud-side.enemy .hud-label b{color:#e3a49d}
+.hud-label span{font-variant-numeric:tabular-nums;color:#e9e0c8;font-weight:600;font-size:13px}
+.hud-track{display:block;height:5px;border-radius:3px;background:rgba(233,224,200,.12);overflow:hidden}
+.hud-track em{display:block;height:100%;border-radius:3px;transition:width .18s linear}
+.hud-side.player .hud-track em{background:linear-gradient(90deg,#3f729c,#a9cde9)}
+.hud-side.enemy .hud-track em{background:linear-gradient(90deg,#e3a49d,#9c4340)}
+.hud-center{display:flex;gap:6px}
+.hud-center button{height:30px;padding:0 13px}
+
+/* 结果 */
+.bf-result{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  background:rgba(8,10,6,.55);backdrop-filter:blur(3px);z-index:5;
+}
+.bf-result.hidden{display:none}
+.br-card{
+  width:min(420px,86vw);padding:30px 32px 26px;border-radius:18px;text-align:center;
+  background:linear-gradient(180deg,#232a1d,#171c13);
+  border:1px solid rgba(217,180,94,.4);box-shadow:0 30px 80px rgba(0,0,0,.6);
+  animation:brIn .32s cubic-bezier(.2,.9,.3,1.2);
+}
+@keyframes brIn{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+.br-kicker{font-size:10px;letter-spacing:.32em;color:#a9b287}
+.br-card h2{margin:8px 0 10px;font-size:28px;letter-spacing:.12em;color:#f3e8c8;font-weight:600}
+.br-card p{margin:0 0 18px;font-size:13px;line-height:1.7;color:#b9b39b}
+.br-stats{display:flex;gap:12px;margin-bottom:22px}
+.br-stat{
+  flex:1;padding:10px 8px;border-radius:10px;background:rgba(233,224,200,.05);
+  border:1px solid rgba(233,224,200,.12);display:flex;flex-direction:column;gap:2px;
+}
+.br-stat span{font-size:11px;color:#9e9a83;letter-spacing:.12em}
+.br-stat b{font-size:19px;color:#e5b9a8;font-weight:600}
+.br-stat small{font-size:10px;color:#8a8774}
+.br-actions{display:flex;gap:10px;justify-content:center}
+
+/* 提示 */
+.battle-toast{
+  position:absolute;left:50%;bottom:78px;transform:translate(-50%,8px);max-width:min(520px,80vw);
+  padding:9px 16px;border-radius:10px;font-size:12px;line-height:1.5;text-align:center;
+  background:rgba(20,26,17,.92);border:1px solid rgba(217,180,94,.4);color:#e9dfc2;
+  opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:4;
+}
+.battle-toast.show{opacity:1;transform:translate(-50%,0)}
+
+@media (max-width:760px){
+  .battle-roster{width:190px;bottom:96px}
+  .bt-title{display:none}
+  .battle-tools{gap:10px;padding:8px 10px}
+  .tool-label{display:none}
+  .hud-side{min-width:110px}
+}
+
+/* 主游戏战役模式：地形由交战地点决定，只显示当前地形 */
+.battle-root.campaign .bt-terrain button:not(.active){display:none}
+.battle-root.campaign .bt-terrain button.active{cursor:default}
+.battle-root .bt-exit.hidden{display:none}
+.roster-card.single small{color:#c9b98a}

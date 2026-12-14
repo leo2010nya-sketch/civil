@@ -9,6 +9,34 @@
   const fade = (zoom, start, end) => smooth(clamp((zoom - start) / (end - start), 0, 1));
   const objectOpacity = zoom => fade(zoom, .36, .48);
   const makeCanvas = (width, height) => { const c = document.createElement('canvas'); c.width = width; c.height = height; return c; };
+  const blendColor = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+  // Separable box blur for whole-image fields. It only runs when the map is
+  // generated, and it is what gives each biome a wide blended border.
+  function blurField(src, size, radius, Out) {
+    const tmp = new Float32Array(src.length);
+    const out = new Out(src.length);
+    const inv = 1 / (radius * 2 + 1);
+    for (let y = 0; y < size; y++) {
+      const row = y * size;
+      let sum = 0;
+      for (let k = -radius; k <= radius; k++) sum += src[row + clamp(k, 0, size - 1)];
+      for (let x = 0; x < size; x++) {
+        tmp[row + x] = sum * inv;
+        sum -= src[row + clamp(x - radius, 0, size - 1)];
+        sum += src[row + clamp(x + radius + 1, 0, size - 1)];
+      }
+    }
+    for (let x = 0; x < size; x++) {
+      let sum = 0;
+      for (let k = -radius; k <= radius; k++) sum += tmp[clamp(k, 0, size - 1) * size + x];
+      for (let y = 0; y < size; y++) {
+        out[y * size + x] = sum * inv;
+        sum -= tmp[clamp(y - radius, 0, size - 1) * size + x];
+        sum += tmp[clamp(y + radius + 1, 0, size - 1) * size + x];
+      }
+    }
+    return out;
+  }
   const clearingRadii = {farm:35,estate:68,quarry:30,factory:44,hospital:38,power:45,research:46,palisade:40,watchtower:17,wall:55,windmill:28,watermill:32,warehouse:32,townhouse:25,apartment:34,clinic:26,academy:32,machineworks:38,publicschool:37,railstation:45,steamplant:40,shrine:18,temple:37,plaza:32,theater:37,printing:29,museum:43,manor:44,castle:55,guildhall:34,inn:29,harbor:46,fair:40,aqueduct:52,sewer:33,tram:48,taxoffice:33,brickhouse:27,barracks:38,bank:39,mint:30,exchange:38,postoffice:27,claypit:27,ironmine:34,coalmine:34,toolworks:29,weaving:27,apothecary:28,storehouse:26};
 
   function hash(x, y, seed) {
@@ -95,7 +123,7 @@
     }
 
     setState(state) {
-      if (this.state !== state) this.clearMapCache();
+      if (this.state !== state) { this.clearMapCache(); this.groundwork = null; }
       this.state = state;
       if (!state) return;
       const seed = Number.isFinite(Number(state.seed)) ? Number(state.seed) : 40721;
@@ -153,7 +181,7 @@
       const s = this.state;
       const view = `${this.width}:${this.height}:${this.sceneCanvas.width}:${this.sceneCanvas.height}:${this._view.x}:${this._view.y}:${this._view.zoom}`;
       const settlements = (s.settlements || []).map(p => `${p.id}:${p.x}:${p.y}`).join('|');
-      const buildings = (s.buildings || []).map(b => `${b.id}:${b.type}:${b.x}:${b.y}:${b.size}:${b.status}:${b.settlementId}`).join('|');
+      const buildings = (s.buildings || []).map(b => `${b.id}:${b.type}:${b.x}:${b.y}:${b.size}:${b.status}:${b.settlementId}:${b.flipX?1:0}:${Math.round((b.waterAngle||0)*100)}`).join('|');
       const explored = (s.explored || []).map(p => `${p.x}:${p.y}:${p.radius}`).join('|');
       const nations = this.nationCities().map(n => `${n.nationId}:${n.id}:${(n.assets||[]).map(b=>b.id+b.status).join(',')}:${n.x}:${n.y}:${n.population >= 1000}:${Math.min(8,Math.max(0,Math.floor(Math.log2(Math.max(1,n.population/1000)))))}`).join('|');
       const forest = Object.keys(s.forest?.removed || {}).filter(id => s.forest.removed[id]).join('|');
@@ -166,55 +194,111 @@
       return window.CivilTerrain.sample(x,y,this.seed ?? 40721,this.geographyVersion||1);
     }
 
+    // Original per-biome ground colours. Returns [r, g, b, category]; the
+    // category marks biome borders so only those get a blended band.
+    groundColor(p, wx, wy) {
+      const grassPatch = (fbm(wx / 83, wy / 83, this.seed + 600) - .48) * 35;
+      let red, green, blue, kind;
+      if(p.region==='arid'&&!p.water){red=170+p.n*36;green=143+p.n*32;blue=86+p.n*22;kind=1;}
+      else if(p.region==='tropical'&&!p.water){red=40+p.n*34;green=104+p.n*46;blue=54+p.n*28;kind=2;}
+      else if(p.landform==='basin'&&!p.water){red=88+p.n*36;green=128+p.n*52;blue=70+p.n*26;kind=3;}
+      else if(p.landform==='hill'&&!p.water){const contour=Math.sin((p.ridge-.5)*125)*5;red=104+p.n*34+contour;green=120+p.n*40+contour;blue=74+p.n*24;kind=4;}
+      else if(p.region==='cold'&&!p.water){red=128+p.n*40;green=146+p.n*38;blue=140+p.n*40;kind=5;}
+      else if (p.water) {
+        const ripple = noise(wx / 65, wy / 65, this.seed + 33);
+        red = 40 + ripple * 16; green = 98 + ripple * 24; blue = 128 + ripple * 26; kind = 6;
+      } else if (p.shore) {
+        red = 196 + p.n * 28; green = 178 + p.n * 26; blue = 128 + p.n * 20; kind = 7;
+      } else if (p.mountain) {
+        const shade = (p.ridge - .69) * 205;
+        red = 128 + shade; green = 142 + shade; blue = 132 + shade; kind = 8;
+        // Snow highlight cap on highest ridges
+        if (p.ridge > .92) { const snowBlend = (p.ridge - .92) / .08; red = clamp(red + snowBlend * 60, 0, 255); green = clamp(green + snowBlend * 55, 0, 255); blue = clamp(blue + snowBlend * 55, 0, 255); }
+      } else {
+        const rolling = noise(wx / 155, wy / 155, this.seed + 8);
+        red = 78 + p.n * 50 + rolling * 13;
+        green = 110 + p.n * 58 + rolling * 14;
+        blue = 58 + p.n * 30 + rolling * 7;
+        red += grassPatch * .65; green += grassPatch; blue += grassPatch * .35;
+        const dry = noise(wx / 48, wy / 48, this.seed + 411);
+        // Increased dry patch contrast
+        if (dry > .66) { red += (dry - .66) * 90; green += (dry - .66) * 36; blue -= (dry - .66) * 22; }
+        kind = 9;
+        if (p.forest) {
+          // Forest ambient occlusion: darken forest floor
+          red -= 14; green -= 16; blue -= 8;
+          // Dappled light variation
+          const dapple = noise(wx / 22, wy / 22, this.seed + 777);
+          if (dapple > .72) { red += 18; green += 22; blue += 10; }
+          kind = 10;
+        }
+      }
+      return [red, green, blue, kind];
+    }
+
     generate() {
-      const step = window.CivilTerrain.pixelSize, res = SIZE / step;
+      const step = window.CivilTerrain.pixelSize, res = SIZE / step, total = res * res;
       this.terrain = makeCanvas(res, res);
       const c = this.terrain.getContext('2d');
       const img = c.createImageData(res, res);
+      const red = new Float32Array(total), green = new Float32Array(total), blue = new Float32Array(total);
+      const kind = new Uint8Array(total), height = new Float32Array(total);
       for (let y = 0; y < res; y++) {
         for (let x = 0; x < res; x++) {
           const wx = x * step, wy = y * step;
           const p = this.sample(wx, wy);
-          const grain = (hash(x, y, this.seed + 191) - .5) * 7;
-          const grassPatch = (fbm(wx / 83, wy / 83, this.seed + 600) - .48) * 35;
-          let red, green, blue;
-          if(p.region==='arid'&&!p.water){red=170+p.n*36;green=143+p.n*32;blue=86+p.n*22;}
-          else if(p.region==='tropical'&&!p.water){red=40+p.n*34;green=104+p.n*46;blue=54+p.n*28;}
-          else if(p.landform==='basin'&&!p.water){red=88+p.n*36;green=128+p.n*52;blue=70+p.n*26;}
-          else if(p.landform==='hill'&&!p.water){const contour=Math.sin((p.ridge-.5)*125)*5;red=104+p.n*34+contour;green=120+p.n*40+contour;blue=74+p.n*24;}
-          else if(p.region==='cold'&&!p.water){red=128+p.n*40;green=146+p.n*38;blue=140+p.n*40;}
-          else if (p.water) {
-            const ripple = noise(wx / 65, wy / 65, this.seed + 33);
-            red = 40 + ripple * 16; green = 98 + ripple * 24; blue = 128 + ripple * 26;
-          } else if (p.shore) {
-            red = 196 + p.n * 28; green = 178 + p.n * 26; blue = 128 + p.n * 20;
-          } else if (p.mountain) {
-            const shade = (p.ridge - .69) * 205;
-            red = 128 + shade; green = 142 + shade; blue = 132 + shade;
-            // Snow highlight cap on highest ridges
-            if (p.ridge > .92) { const snowBlend = (p.ridge - .92) / .08; red = clamp(red + snowBlend * 60, 0, 255); green = clamp(green + snowBlend * 55, 0, 255); blue = clamp(blue + snowBlend * 55, 0, 255); }
-          } else {
-            const rolling = noise(wx / 155, wy / 155, this.seed + 8);
-            red = 78 + p.n * 50 + rolling * 13;
-            green = 110 + p.n * 58 + rolling * 14;
-            blue = 58 + p.n * 30 + rolling * 7;
-            red += grassPatch * .65; green += grassPatch; blue += grassPatch * .35;
-            const dry = noise(wx / 48, wy / 48, this.seed + 411);
-            // Increased dry patch contrast
-            if (dry > .66) { red += (dry - .66) * 90; green += (dry - .66) * 36; blue -= (dry - .66) * 22; }
-            if (p.forest) {
-              // Forest ambient occlusion: darken forest floor
-              red -= 14; green -= 16; blue -= 8;
-              // Dappled light variation
-              const dapple = noise(wx / 22, wy / 22, this.seed + 777);
-              if (dapple > .72) { red += 18; green += 22; blue += 10; }
-            }
+          const i = y * res + x;
+          const rgb = this.groundColor(p, wx, wy);
+          red[i] = rgb[0]; green[i] = rgb[1]; blue[i] = rgb[2]; kind[i] = rgb[3];
+          // Relief follows the continuous ridge value, so ground rises from
+          // flat plain through gentle hills into steep mountains without a
+          // step at any biome border. Below the hill band it is perfectly flat.
+          if (!p.water) {
+            // hill starts at ridge ~0.5 (gentle swell), peak ramps up steeply
+            // above 0.68 (true mountain). The two bands overlap naturally.
+            const hill = smooth(clamp((p.ridge - .54) / .18, 0, 1));
+            const peak = smooth(clamp((p.ridge - .68) / .22, 0, 1));
+            const crag = (noise(wx / 44, wy / 44, this.seed + 650) - .5) * peak;
+            height[i] = hill * .18 + peak * 3.8 + crag * 1.4;
           }
-          const i = (y * res + x) * 4;
-          img.data[i] = clamp(red + grain, 0, 255);
-          img.data[i + 1] = clamp(green + grain, 0, 255);
-          img.data[i + 2] = clamp(blue + grain, 0, 255);
-          img.data[i + 3] = 255;
+        }
+      }
+      // Pixels next to a different biome form the border; they alone are blended.
+      const edge = new Float32Array(total), r = 2;
+      for (let y = 0; y < res; y++) {
+        for (let x = 0; x < res; x++) {
+          const i = y * res + x, k = kind[i];
+          let mixed = 0;
+          for (let dy = -r; dy <= r && !mixed; dy++) {
+            const yy = clamp(y + dy, 0, res - 1) * res;
+            for (let dx = -r; dx <= r; dx++) if (kind[yy + clamp(x + dx, 0, res - 1)] !== k) { mixed = 1; break; }
+          }
+          edge[i] = mixed;
+        }
+      }
+      const blend = blurField(edge, res, 2, Float32Array);
+      const br = blurField(red, res, 3, Float32Array);
+      const bg = blurField(green, res, 3, Float32Array);
+      const bb = blurField(blue, res, 3, Float32Array);
+      const bh = blurField(height, res, 2, Float32Array);
+      for (let y = 0; y < res; y++) {
+        for (let x = 0; x < res; x++) {
+          const i = y * res + x, o = i * 4;
+          const t = edge[i] ? Math.max(blend[i], .55) : blend[i] * .5;
+          let shade = 1;
+          if (bh[i] > 0) {
+            const xl = x > 0 ? i - 1 : i, xr = x < res - 1 ? i + 1 : i;
+            const yu = y > 0 ? i - res : i, yd = y < res - 1 ? i + res : i;
+            // Light from the upper left, matching the building shadows. A soft
+            // curve instead of a hard clamp keeps steep faces from banding.
+            const slope = (bh[xr] - bh[xl] + bh[yd] - bh[yu]) * 5;
+            shade = 1 + Math.tanh(slope) * .34;
+          }
+          const grain = (hash(x, y, this.seed + 191) - .5) * 7;
+          img.data[o] = mix(red[i], br[i], t) * shade + grain;
+          img.data[o + 1] = mix(green[i], bg[i], t) * shade + grain;
+          img.data[o + 2] = mix(blue[i], bb[i], t) * shade + grain;
+          img.data[o + 3] = 255;
         }
       }
       c.putImageData(img, 0, 0);
@@ -293,8 +377,34 @@
     zoomBy(factor) { this.setZoom(this.target.zoom * factor); }
     setLayer(layer) { this.layer = layer || 'natural'; this.dirty = true; }
     centerOn(x, y) { this.target.x = x ?? this.state.settlements?.[0]?.x ?? 2048; this.target.y = y ?? this.state.settlements?.[0]?.y ?? 2048; this.dirty = true; }
-    setMode(mode, type, size = 1) { this.mode = mode; this.buildType = type; this.buildSize = clamp(Number(size) || 1, 1, 3); this.canvas.style.cursor = mode === 'build' ? 'crosshair' : 'grab'; this.dirty = true; }
+    setMode(mode, type, size = 1) { this.mode = mode; this.buildType = type; this.buildSize = clamp(Number(size) || 1, 1, 3); this.canvas.style.cursor = ['build','planning'].includes(mode) ? 'crosshair' : 'grab'; this.dirty = true; }
+    setPlanPreview(buildings, count=0, valid=true, anchor=null) {
+      this.planPreview={buildings,count,valid,anchor};
+      this.dirty=true;
+    }
     isExplored(x, y) { return !!(this.state && this.state.explored && this.state.explored.some(p => Math.hypot(p.x - x, p.y - y) < p.radius * .90)); }
+
+    showGroundwork({x, y}) {
+      this.groundwork = {x, y, start: performance.now()};
+      this.dirty = true;
+    }
+
+    drawGroundwork(c, time) {
+      const {x, y, start} = this.groundwork;
+      const t = Math.max(0, (time - start) / 460);
+      if (t >= 1) { this.groundwork = null; return; }
+      c.save();
+      c.translate(x, y + 4);
+      c.globalAlpha = .85 * (1 - t * t);
+      for (let i = 0; i < 8; i++) {
+        const side = i % 2 ? 1 : -1;
+        const dx = side * (5 + (13 + i) * t + (i % 3) * 3);
+        const dy = (i % 3) * 2 - (7 + i) * t * (2 - t);
+        c.fillStyle = i % 3 ? '#e5bd82' : '#fff0c2';
+        c.fillRect(Math.round(dx), Math.round(dy), 3 - t, 2);
+      }
+      c.restore();
+    }
 
     render(time) {
       if (!this.state || !this.terrain) return;
@@ -370,12 +480,17 @@
         c.restore();
       }
       if (this.layer !== 'natural') this.drawDataLayer(c);
+      if (this.groundwork) this.drawGroundwork(c, time);
       this.drawSelection(c);
       this.drawNationFlags(c);
       this.drawWarFronts(c);
       this.drawPoliticalState(c);
       for(const h of this.state.hostiles||[]){c.save();c.translate(h.x,h.y);const scale=Math.max(1,.6/z);c.scale(scale,scale);c.strokeStyle='#bd9566';c.lineWidth=2;c.beginPath();c.moveTo(0,8);c.lineTo(0,-23);c.stroke();c.fillStyle='#a85443';c.beginPath();c.moveTo(1,-23);c.quadraticCurveTo(18,-27,16,-11);c.lineTo(1,-14);c.fill();c.fillStyle='#927455';c.fillRect(-12,2,10,7);c.fillRect(5,4,9,8);c.restore();}
-      if (this.mode === 'build' && this.pointer) this.drawPreview(c);
+      if (this.mode === 'build') {
+        if (this.pointer) this.drawPreview(c, view);
+        else this.drawExistingFootprints(c, view, []);
+      }
+      if (this.mode?.startsWith('planning')) this.drawPlanPreview(c, view);
       c.restore();
       c.setTransform(ratio, 0, 0, ratio, rasterX - origin.x, rasterY - origin.y);
       this.drawFog(c, cached ? keys.fog : null, rasterX, rasterY);
@@ -412,7 +527,7 @@
       for (const b of buildings) if (b.status !== 'failed') {
         const key = `${Math.floor(b.x / 128)}:${Math.floor(b.y / 128)}`;
         if (!clearing.has(key)) clearing.set(key, []);
-        clearing.get(key).push({ ...b, clearRadius: (clearingRadii[b.type] || 23) * Math.sqrt(b.size || 1) });
+        clearing.get(key).push({ ...b, clearRadius: (b.segment ? 13 : clearingRadii[b.type] || 23) * Math.sqrt(b.size || 1) });
       }
       const occupied = tree => {
         const gx = Math.floor(tree.x / 128), gy = Math.floor(tree.y / 128);
@@ -639,16 +754,51 @@
             const s = this.sample(x, y), h = hash(x, y, this.seed);
             if (s.water) {
               if (h < .5) water.push({ x, y, opacity });
-            } else if(s.region==='arid'){c.strokeStyle='#d9bc773d';c.lineWidth=1.2;c.beginPath();c.moveTo(x-10,y+4);c.quadraticCurveTo(x+5,y-5,x+22,y+3);c.stroke();if(h>.96){c.fillStyle='#777744';c.fillRect(x,y-6,2,9);}} else if(s.landform==='hill'){c.strokeStyle='#c3bd8133';c.lineWidth=1;c.beginPath();c.ellipse(x,y,20+h*12,7+h*5,-.2,Math.PI,Math.PI*2);c.stroke();} else if (!s.mountain) {
-              if (h > .82) {
-                const patch = c.createRadialGradient(x + 7, y + 5, 1, x + 7, y + 5, 15);
-                patch.addColorStop(0, h > .94 ? '#c1b47517' : '#233d2913'); patch.addColorStop(1, '#405c3000');
-                c.fillStyle = patch; c.fillRect(x - 9, y - 11, 32, 32);
+            } else if (s.region === 'arid') {
+              // Long wind ripples, warm in the trough and pale on the crest.
+              if (h > .28) {
+                c.strokeStyle = '#e2cc9160'; c.lineWidth = 1.3;
+                c.beginPath(); c.moveTo(x - 12, y + 4);
+                c.quadraticCurveTo(x + 4, y - 6, x + 24, y + 3); c.stroke();
+                c.strokeStyle = '#a98d5c33'; c.lineWidth = 1;
+                c.beginPath(); c.moveTo(x - 10, y + 7);
+                c.quadraticCurveTo(x + 4, y - 2, x + 22, y + 6); c.stroke();
               }
-              c.strokeStyle = h > .65 ? '#b3b97935' : '#293c2c44'; c.lineWidth = .8;
-              const dx = h * 14, dy = hash(x, y, this.seed + 3) * 14;
-              c.beginPath(); c.moveTo(x + dx, y + dy); c.lineTo(x + dx - 1, y + dy - 3); c.moveTo(x + dx, y + dy); c.lineTo(x + dx + 2, y + dy - 4); c.stroke();
-              if (h > .986) { c.fillStyle = '#d4bf947b'; c.fillRect(x + dx + 2, y + dy - 3, 1.7, 1.7); }
+              if (h > .972) { c.fillStyle = '#7b7748'; c.fillRect(x, y - 7, 2, 9); c.fillStyle = '#cbbd8a'; c.fillRect(x, y - 7, 1, 3); }
+            } else if (s.landform === 'hill') {
+              // Contour ribbons echo the terraced faces on the buildings.
+              c.strokeStyle = '#cbc48a2e'; c.lineWidth = 1;
+              c.beginPath(); c.ellipse(x, y, 20 + h * 12, 7 + h * 5, -.2, Math.PI, Math.PI * 2); c.stroke();
+              c.strokeStyle = '#4c5a3d20'; c.lineWidth = 1;
+              c.beginPath(); c.ellipse(x + 1, y + 2, 18 + h * 10, 6 + h * 4, -.2, Math.PI, Math.PI * 2); c.stroke();
+            } else if (s.mountain) {
+              // Short angular fractures read as crags instead of soft grey blobs.
+              if (h > .34) {
+                const a = -0.55 + h * 1.1, len = 7 + h * 9;
+                c.strokeStyle = h > .68 ? '#d8d2c04a' : '#3f3a2d4a'; c.lineWidth = 1.15;
+                c.beginPath(); c.moveTo(x - Math.cos(a) * len, y - Math.sin(a) * len * .6);
+                c.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len * .6); c.stroke();
+                c.strokeStyle = '#4a443340'; c.lineWidth = .9;
+                c.beginPath(); c.moveTo(x + 2, y + 2);
+                c.lineTo(x + 2 + Math.cos(a + .9) * len * .5, y + 2 + Math.sin(a + .9) * len * .35); c.stroke();
+              }
+            } else if (!s.mountain) {
+              // Soft light pools and shade pockets carry the ground's texture;
+              // the blades are only the last, lowest-contrast layer.
+              if (h > .76) {
+                const patch = c.createRadialGradient(x + 8, y + 6, 1, x + 8, y + 6, 17);
+                patch.addColorStop(0, h > .93 ? '#c9bc7a1c' : '#22392a15'); patch.addColorStop(1, '#405c3000');
+                c.fillStyle = patch; c.fillRect(x - 10, y - 12, 36, 36);
+              }
+              if (h > .58) {
+                const dx = h * 12 + 2, dy = hash(x, y, this.seed + 3) * 12 + 2;
+                c.strokeStyle = h > .8 ? '#c9cc8a3d' : '#31452f33'; c.lineWidth = .9;
+                c.beginPath();
+                c.moveTo(x + dx, y + dy); c.lineTo(x + dx - 1.3, y + dy - 3.4);
+                c.moveTo(x + dx + .4, y + dy); c.lineTo(x + dx + 1.8, y + dy - 3.1);
+                c.moveTo(x + dx + .2, y + dy); c.lineTo(x + dx + .6, y + dy - 4.2);
+                c.stroke();
+              }
             }
           }
         }
@@ -800,6 +950,7 @@
     }
 
     drawBuilding(c, b, time) {
+      if(b.segment){this.drawLinearBuilding(c,b);return;}
       if (b.status === 'failed') {c.save();c.translate(b.x,b.y);c.scale(Math.sqrt(b.size||1),Math.sqrt(b.size||1));for(let i=0;i<12;i++){c.fillStyle=i%2?'#817961':'#555c4a';c.fillRect(-17+i%4*9,-9+Math.floor(i/4)*8,7,5);}c.restore();return;}
       const size = Number(b.size) || 1, scale = Math.sqrt(size);
       c.save(); c.translate(b.x, b.y); c.scale(scale, scale);
@@ -814,10 +965,19 @@
       if(land.landform==='hill'){c.fillStyle='#878371';for(let i=0;i<3;i++)c.fillRect(-19+i*2,8+i*3,38-i*4,2);}
       const atlas = window.CivilBuildingAtlas;
       const animated = window.CivilAnimatedBuildings;
+      const autoOrient = (b.flipX === undefined || b.waterAngle === undefined) && this.state && window.CivilEngine?.watersideSpec?.(b.type)
+        ? window.CivilEngine.watersideOrientation(this.state, b)
+        : null;
+      const flipX = b.flipX !== undefined ? Boolean(b.flipX) : Boolean(autoOrient?.flipX);
+      const waterAngle = b.waterAngle !== undefined ? Number(b.waterAngle) || 0 : Number(autoOrient?.waterAngle) || 0;
+      if (waterAngle) { c.save(); c.rotate(waterAngle); }
+      if (flipX) { c.save(); c.scale(-1, 1); }
       if (!animated?.draw(c, b, time, !incomplete && !demolishing,
         (x, y, t, offset) => this.drawSmoke(c, x, y, t, offset)) && !atlas?.draw(c,b,land,era)) {
         this.drawBuildingArt(c,b,land,era,time,incomplete);
       }
+      if (flipX) c.restore();
+      if (waterAngle) c.restore();
       if(b.civicHall){c.restore();return;}
       if(demolishing){c.globalAlpha=opacity;c.fillStyle='#ccaa76';for(let i=0;i<4;i++)c.fillRect(-18+i*12,15,7,3);c.fillStyle='#263429';c.fillRect(-18,21,36,3);c.fillStyle='#cfaa77';c.fillRect(-18,21,36*(b.demolition?.progress||0)/100,3);}
       if (incomplete) {
@@ -825,6 +985,186 @@
         for (let i = -1; i <= 1; i++) { c.beginPath(); c.moveTo(i * 12, -16); c.lineTo(i * 12 + 1, 16); c.stroke(); }
         c.beginPath(); c.moveTo(-16, -11); c.lineTo(16, -10); c.moveTo(-16, 8); c.lineTo(16, 9); c.stroke();
         c.fillStyle = '#171e17a0'; c.fillRect(-15, 21, 30, 2); c.fillStyle = '#ccb684'; c.fillRect(-15, 21, 30 * clamp(Number(b.progress || 0) / 100, 0, 1), 2);
+      }
+      c.restore();
+    }
+
+    drawLinearBuilding(c,b) {
+      const points=window.CivilEngine.segmentPoints(b.segment);
+      const wall=b.type==='wall'||b.type==='palisade';
+      c.save();
+      if(b.status!=='complete')c.globalAlpha*=b.status==='building'?.66:.42;
+      if(wall){
+        const isStone=b.type==='wall';
+        const H=isStone?14:13, T=isStone?4.5:3;
+        c.lineCap='round';c.lineJoin='round';
+        c.strokeStyle='rgba(18,25,20,.24)';c.lineWidth=T*2+4;
+        c.beginPath();c.moveTo(points[0].x,points[0].y+2);
+        for(const pt of points.slice(1))c.lineTo(pt.x,pt.y+2);
+        c.stroke();
+        if(isStone){
+          for(let i=0;i<points.length-1;i++){
+            const a=points[i],e=points[i+1],dx=e.x-a.x,dy=e.y-a.y,len=Math.hypot(dx,dy);
+            if(len<.5)continue;
+            const nx=-dy/len*T,ny=dx/len*T;
+            const base=[{x:a.x+nx,y:a.y+ny},{x:e.x+nx,y:e.y+ny},{x:e.x-nx,y:e.y-ny},{x:a.x-nx,y:a.y-ny}];
+            const midX=(a.x+e.x)/2,midY=(a.y+e.y)/2;
+            for(let k=0;k<4;k++){
+              const u=base[k],v=base[(k+1)%4];
+              const emx=(u.x+v.x)/2-midX,emy=(u.y+v.y)/2-midY;
+              if(emy<=-.01)continue;
+              const front=Math.abs(v.x-u.x)>=Math.abs(v.y-u.y);
+              c.fillStyle=front?'#9a967e':'#817e68';
+              c.beginPath();
+              c.moveTo(u.x,u.y);c.lineTo(v.x,v.y);c.lineTo(v.x,v.y-H);c.lineTo(u.x,u.y-H);
+              c.closePath();c.fill();
+              c.strokeStyle='#5d5a49';c.lineWidth=.8;c.stroke();
+              const elen=Math.hypot(v.x-u.x,v.y-u.y);
+              c.strokeStyle='rgba(82,79,63,.55)';c.lineWidth=.7;
+              for(const row of [4.5,9.5]){
+                c.beginPath();c.moveTo(u.x,u.y-row);c.lineTo(v.x,v.y-row);c.stroke();
+              }
+              const joints=Math.max(1,Math.floor(elen/6.5));
+              for(let j=1;j<joints;j++){
+                const t=j/joints,jx=u.x+(v.x-u.x)*t,jy=u.y+(v.y-u.y)*t;
+                c.beginPath();c.moveTo(jx,jy);c.lineTo(jx,jy-H);c.stroke();
+              }
+            }
+            c.fillStyle='#c4c0a2';
+            c.beginPath();
+            c.moveTo(base[0].x,base[0].y-H);c.lineTo(base[1].x,base[1].y-H);
+            c.lineTo(base[2].x,base[2].y-H);c.lineTo(base[3].x,base[3].y-H);
+            c.closePath();c.fill();
+            c.strokeStyle='#7a7760';c.lineWidth=.8;c.stroke();
+            const merlons=Math.max(1,Math.floor(len/7));
+            c.fillStyle='#d3ceb2';
+            for(let m=0;m<merlons;m++){
+              const t=(m+.5)/merlons,mx=a.x+dx*t,my=a.y+dy*t-H;
+              c.fillRect(mx-1.8,my-2.6,3.6,2.6);
+            }
+          }
+          for(const pt of [points[0],points[points.length-1]]){
+            c.fillStyle='#8c8871';c.fillRect(pt.x-4.5,pt.y-H-1.5,9,H+2.5);
+            c.fillStyle='#cbc7aa';c.fillRect(pt.x-4.5,pt.y-H-2.5,9,4);
+            c.strokeStyle='#5d5a49';c.lineWidth=.8;c.strokeRect(pt.x-4.5,pt.y-H-2.5,9,H+3.5);
+          }
+        }else{
+          const stakes=[];
+          for(let i=0;i<points.length-1;i++){
+            const a=points[i],e=points[i+1],dx=e.x-a.x,dy=e.y-a.y,len=Math.hypot(dx,dy);
+            const steps=Math.max(1,Math.round(len/4));
+            for(let s=0;s<=steps;s++){
+              const t=s/steps;
+              stakes.push({x:a.x+dx*t,y:a.y+dy*t,shade:(i+s)%2});
+            }
+          }
+          stakes.sort((u,v)=>u.y-v.y);
+          for(const st of stakes){
+            c.fillStyle=st.shade?'#96764d':'#82643f';
+            c.fillRect(st.x-1.6,st.y-H+2,3.2,H-1);
+            c.fillStyle='#b09064';
+            c.beginPath();c.moveTo(st.x-1.6,st.y-H+2);c.lineTo(st.x,st.y-H-1.5);c.lineTo(st.x+1.6,st.y-H+2);c.closePath();c.fill();
+            c.strokeStyle='#533e25';c.lineWidth=.6;c.strokeRect(st.x-1.6,st.y-H+2,3.2,H-1);
+          }
+          c.strokeStyle='#6b5132';c.lineWidth=1.6;
+          c.beginPath();c.moveTo(points[0].x,points[0].y-6.5);
+          for(const pt of points.slice(1))c.lineTo(pt.x,pt.y-6.5);
+          c.stroke();
+        }
+        c.restore();
+        return;
+      }
+      c.lineJoin='round';
+      c.strokeStyle='#797861';c.lineWidth=9;
+      c.beginPath();
+      c.moveTo(points[0].x,points[0].y);
+      for(const point of points.slice(1))c.lineTo(point.x,point.y);
+      c.stroke();
+      for(const [index,start] of points.slice(0,-1).entries()){
+        const end=points[index+1];
+        const from=start.x<end.x||start.x===end.x&&start.y<end.y?start:end;
+        const to=from===start?end:start;
+        const dx=to.x-from.x,dy=to.y-from.y,length=Math.hypot(dx,dy);
+        c.save();
+        c.translate(from.x,from.y);
+        c.rotate(Math.atan2(dy,dx));
+        if(!window.CivilBuildingAtlas?.drawLinearSegment(c,b.type,length)){
+          c.fillStyle=b.type==='aqueduct'?'#86acaf':'#aa9c76';
+          c.fillRect(0,-2,length,4);
+        }
+        c.restore();
+      }
+      if(b.intake){
+        c.fillStyle='#c5b995';c.fillRect(b.x-5,b.y-5,10,10);
+        c.fillStyle='#678b90';c.fillRect(b.x-3,b.y-3,6,6);
+      }
+      c.restore();
+    }
+
+    drawExistingFootprints(c, view, candidates = []) {
+      const E = window.CivilEngine;
+      if (!E || !this.state) return;
+      const list = E.occupiedBuildings(this.state);
+      c.save();
+      c.lineWidth = 1.2 / this._view.zoom;
+      for (const b of list) {
+        const bounds = E.buildingBounds(b);
+        if (view && (bounds.right < view.left || bounds.left > view.right || bounds.bottom < view.top || bounds.top > view.bottom)) continue;
+        const overlapping = candidates.some(cand => E.buildingsOverlap(cand, b));
+        if (b.segment) {
+          const pts = E.segmentPoints(b.segment);
+          c.save();
+          c.lineCap = 'round'; c.lineJoin = 'round';
+          c.strokeStyle = overlapping ? 'rgba(224,108,88,.45)' : 'rgba(226,192,126,.28)';
+          c.lineWidth = 10;
+          c.beginPath(); c.moveTo(pts[0].x, pts[0].y);
+          for (const pt of pts.slice(1)) c.lineTo(pt.x, pt.y);
+          c.stroke();
+          c.strokeStyle = overlapping ? '#e68872' : 'rgba(232,204,146,.72)';
+          c.lineWidth = 1.1 / this._view.zoom;
+          c.stroke();
+          c.restore();
+        } else {
+          c.fillStyle = overlapping ? 'rgba(224,108,88,.34)' : 'rgba(226,192,126,.16)';
+          c.strokeStyle = overlapping ? '#e68872' : 'rgba(232,204,146,.72)';
+          c.fillRect(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
+          c.strokeRect(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top);
+        }
+      }
+      c.restore();
+    }
+
+    drawPlanPreview(c, view) {
+      const preview=this.planPreview;
+      this.drawExistingFootprints(c, view, preview?.buildings || []);
+      if(!preview)return;
+      c.save();
+      c.lineWidth=1.5/this._view.zoom;
+      preview.buildings.forEach((b,i)=>{
+        const bounds=window.CivilEngine.buildingBounds(b);
+        c.globalAlpha=i<preview.count?.65:.48;
+        this.drawBuilding(c,{...b,status:'complete'},0);
+        c.globalAlpha=1;
+        const ok=preview.valid||i<preview.count;
+        c.fillStyle=ok?'rgba(190,219,157,.22)':'rgba(214,115,91,.3)';
+        c.strokeStyle=ok?'#d1dcaf':'#e38c70';
+        if(b.segment){
+          const [first,...points]=window.CivilEngine.segmentPoints(b.segment);
+          c.save();c.lineCap='round';c.lineJoin='round';c.lineWidth=10;
+          c.strokeStyle=ok?'rgba(190,219,157,.28)':'rgba(214,115,91,.36)';
+          c.beginPath();c.moveTo(first.x,first.y);
+          for(const point of points)c.lineTo(point.x,point.y);
+          c.stroke();c.restore();
+          c.beginPath();c.moveTo(first.x,first.y);
+          for(const point of points)c.lineTo(point.x,point.y);
+          c.stroke();
+        }else{
+          c.fillRect(bounds.left,bounds.top,bounds.right-bounds.left,bounds.bottom-bounds.top);
+          c.strokeRect(bounds.left,bounds.top,bounds.right-bounds.left,bounds.bottom-bounds.top);
+        }
+      });
+      if(preview.anchor){
+        c.fillStyle='#e3d5a5';c.beginPath();c.arc(preview.anchor.x,preview.anchor.y,4/this._view.zoom,0,TAU);c.fill();
       }
       c.restore();
     }
@@ -851,6 +1191,16 @@
       else if (b.type === 'hut' && era !== 'village') { if(era === 'industrial') this.drawBrickHouse(c); else this.drawRoofBlock(c,0,0,24,23,'#a59c7f','#906d51'); }
       else if (era !== 'village' && ['council','granary','workshop','school','forge','library','lumber'].includes(b.type)) this.drawEraCivic(c,b.type,time,era);
       else if (b.type === 'farm') this.drawFarm(c, {region:land.groundRegion || land.region});
+      else if (b.type === 'horsefarm') {
+        c.fillStyle='#6e8151';c.fillRect(-28,-10,56,31);
+        c.strokeStyle='#a38459';c.lineWidth=2;c.strokeRect(-27,-11,54,30);
+        this.drawRoofBlock(c,-13,-9,25,18,'#ab9870','#776044');
+        c.fillStyle='#675038';
+        for(const [x,y] of [[9,1],[17,10]]){
+          c.fillRect(x-4,y,9,4);c.fillRect(x+3,y-4,4,6);
+          c.fillRect(x-3,y+3,2,4);c.fillRect(x+3,y+3,2,4);
+        }
+      }
       else if (b.type === 'estate') this.drawEstate(c);
       else if (b.type === 'quarry') this.drawQuarry(c);
       else if (b.type === 'market') this.drawMarket(c);
@@ -1424,19 +1774,31 @@
       c.save(); c.strokeStyle = '#e4d5a7bb'; c.lineWidth = 1 / this._view.zoom; c.setLineDash([3 / this._view.zoom, 4 / this._view.zoom]); c.beginPath(); c.ellipse(s.x, s.y + 4, s.kind === 'building' ? 19 : 28, s.kind === 'building' ? 12 : 20, -.15, 0, TAU); c.stroke(); c.restore();
     }
 
-    drawPreview(c) {
+    drawPreview(c, view) {
       const p = this.pointer, candidate={x:p.x,y:p.y,type:this.buildType||'hut',size:this.buildSize};
-      const E=window.CivilEngine, bounds=E.constructionBounds(candidate);
+      const E=window.CivilEngine;
       const key=[this.state.seed,this.state.geographyVersion,p.x,p.y,candidate.type,candidate.size].join(':');
-      if(this.previewTerrain?.key!==key)this.previewTerrain={key,ok:E.buildingTerrain(this.state,candidate).ok};
-      const valid=this.previewTerrain.ok&&this.isExplored(p.x,p.y)&&!E.occupiedBuildings(this.state).some(b=>E.buildingsOverlap(candidate,b));
-      const cell=48,step=cell/Math.sqrt(this.buildSize),left=Math.floor(bounds.left/step)*step,top=Math.floor(bounds.top/step)*step,right=Math.ceil(bounds.right/step)*step,bottom=Math.ceil(bounds.bottom/step)*step;
+      if(this.previewTerrain?.key!==key){
+        let site=E.buildingTerrain(this.state,candidate), sx=p.x, sy=p.y;
+        if(!site.ok&&E.watersideSpec?.(candidate.type)){
+          const snapped=E.snapWatersideSite?.(this.state,candidate.type,p.x,p.y,candidate.size);
+          if(snapped){sx=snapped.x;sy=snapped.y;site=snapped;}
+        }
+        const orient=site.waterDir?site:(E.watersideSpec?.(candidate.type)?E.watersideOrientation(this.state,{...candidate,x:sx,y:sy}):null);
+        this.previewTerrain={key,ok:site.ok,x:sx,y:sy,flipX:Boolean(orient?.flipX),waterAngle:Number(orient?.waterAngle)||0};
+      }
+      const px=this.previewTerrain.x??p.x, py=this.previewTerrain.y??p.y;
+      const drawCandidate={...candidate,x:px,y:py,flipX:this.previewTerrain.flipX};
+      this.drawExistingFootprints(c, view, [drawCandidate]);
+      const drawBounds=E.buildingBounds(drawCandidate);
+      const valid=this.previewTerrain.ok&&this.isExplored(px,py)&&!E.occupiedBuildings(this.state).some(b=>E.buildingsOverlap(drawCandidate,b));
+      const cell=48,step=cell/Math.sqrt(this.buildSize),left=Math.floor(drawBounds.left/step)*step,top=Math.floor(drawBounds.top/step)*step,right=Math.ceil(drawBounds.right/step)*step,bottom=Math.ceil(drawBounds.bottom/step)*step;
       c.save();c.strokeStyle='rgba(229,237,214,.24)';c.lineWidth=.8/this._view.zoom;c.setLineDash([2/this._view.zoom,4/this._view.zoom]);
       for(let x=left;x<=right;x+=step){c.beginPath();c.moveTo(x,top);c.lineTo(x,bottom);c.stroke();}
       for(let y=top;y<=bottom;y+=step){c.beginPath();c.moveTo(left,y);c.lineTo(right,y);c.stroke();}
-      c.globalAlpha=.72;this.drawBuilding(c,{x:p.x,y:p.y,type:this.buildType||'hut',status:'complete',size:this.buildSize},0);c.globalAlpha=1;
-      c.fillStyle=valid?'rgba(190,219,157,.22)':'rgba(214,115,91,.3)';c.fillRect(bounds.left,bounds.top,bounds.right-bounds.left,bounds.bottom-bounds.top);
-      c.strokeStyle=valid?'#d1dcaf':'#d48e76';c.lineWidth=1.4/this._view.zoom;c.setLineDash([4/this._view.zoom,4/this._view.zoom]);c.strokeRect(bounds.left,bounds.top,bounds.right-bounds.left,bounds.bottom-bounds.top);c.restore();
+      c.globalAlpha=.72;this.drawBuilding(c,{x:px,y:py,type:this.buildType||'hut',status:'complete',size:this.buildSize,flipX:this.previewTerrain.flipX,waterAngle:this.previewTerrain.waterAngle},0);c.globalAlpha=1;
+      c.fillStyle=valid?'rgba(190,219,157,.24)':'rgba(214,115,91,.34)';c.fillRect(drawBounds.left,drawBounds.top,drawBounds.right-drawBounds.left,drawBounds.bottom-drawBounds.top);
+      c.strokeStyle=valid?'#d1dcaf':'#e68872';c.lineWidth=1.5/this._view.zoom;c.setLineDash([4/this._view.zoom,4/this._view.zoom]);c.strokeRect(drawBounds.left,drawBounds.top,drawBounds.right-drawBounds.left,drawBounds.bottom-drawBounds.top);c.restore();
     }
 
     drawFog(c, key, rasterX, rasterY) {
@@ -1490,11 +1852,17 @@
 
     setupPointer() {
       const on = (name, handler, opts) => { this.canvas.addEventListener(name, handler, opts); this.handlers.push([name, handler, opts]); };
-      let dragging = false, moved = false, down = null, pinch = null;
+      let dragging = false, moved = false, down = null, pinch = null, planDrag = null;
       const pointers = new Map();
       this.canvas.style.touchAction = 'none';
       on('pointerdown', event => {
         if (event.button !== 0 && event.button !== 1) return;
+        if (this.mode==='planning'&&event.button===0) {
+          if(planDrag)return;
+          planDrag={id:event.pointerId,start:this.screenToWorld(event.clientX,event.clientY)};
+          this.canvas.setPointerCapture(event.pointerId);
+          return;
+        }
         pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
         if (pointers.size > 1) {
           const points = [...pointers.values()], a = points[0], b = points[1];
@@ -1506,6 +1874,10 @@
       });
       on('pointermove', event => {
         this.pointer = this.screenToWorld(event.clientX, event.clientY);
+        if(planDrag?.id===event.pointerId){
+          if(this.mode==='planning')this.callbacks.onPlan?.(planDrag.start,this.pointer,false);
+          return;
+        }
         if (pointers.has(event.pointerId)) pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
         if (pinch && pointers.size > 1) {
           const points = [...pointers.values()], a = points[0], b = points[1], rect = this.canvas.getBoundingClientRect();
@@ -1523,6 +1895,12 @@
         this.dirty = true;
       });
       on('pointerup', event => {
+        if(planDrag?.id===event.pointerId){
+          const start=planDrag.start;
+          planDrag=null;
+          if(this.mode==='planning')this.callbacks.onPlan?.(start,this.screenToWorld(event.clientX,event.clientY),true);
+          return;
+        }
         pointers.delete(event.pointerId);
         if (pinch) {
           if (pointers.size < 2) pinch = null;
@@ -1533,7 +1911,7 @@
         }
         if (!dragging) return;
         dragging = false; this.canvas.style.cursor = this.mode === 'build' ? 'crosshair' : 'grab';
-        if (moved || !this.state) return;
+        if (moved || !this.state || this.mode?.startsWith('planning')) return;
         const p = this.screenToWorld(event.clientX, event.clientY), info = this.sample(p.x, p.y);
         if (this.mode === 'build') { if (this.callbacks.onBuild) this.callbacks.onBuild(p); return; }
         if (this.mode === 'explore') { if (this.callbacks.onExplore) this.callbacks.onExplore(p); return; }
@@ -1544,12 +1922,12 @@
         if(nation){this.selected={kind:'nation',nationId:nation.nationId,cityId:nation.id,x:nation.x,y:nation.y};this.dirty=true;this.callbacks.onSelect?.(this.selected);return;}
         const hostile=(this.state.hostiles||[]).find(h=>Math.hypot(h.x-p.x,h.y-p.y)<24/Math.min(1,this._view.zoom));
         if(hostile){this.callbacks.onSelect?.({kind:'hostile',hostileId:hostile.id,x:hostile.x,y:hostile.y});return;}
-        for (const b of [...(this.state.buildings || [])].sort((a,b)=>b.y-a.y)) { const bounds=window.CivilEngine.buildingBounds(b);if(p.x>=bounds.left&&p.x<=bounds.right&&p.y>=bounds.top&&p.y<=bounds.bottom) { selected = { kind: 'building', buildingId: b.id, x: b.x, y: b.y, type: b.type }; break; } }
+        for (const b of [...(this.state.buildings || [])].sort((a,b)=>b.y-a.y)) { if(window.CivilEngine.buildingContains(b,p.x,p.y)) { selected = { kind: 'building', buildingId: b.id, x: b.x, y: b.y, type: b.type }; break; } }
         if (!selected) selected = { kind: 'region', ...p, ...info, explored: this.isExplored(p.x, p.y) };
         this.selected = selected; this.dirty = true;
         if (this.callbacks.onSelect) this.callbacks.onSelect(selected);
       });
-      on('pointercancel', event => { pointers.delete(event.pointerId); pinch = null; dragging = false; moved = true; down = null; this.canvas.style.cursor = this.mode === 'build' ? 'crosshair' : 'grab'; });
+      on('pointercancel', event => { if(planDrag?.id===event.pointerId){planDrag=null;this.callbacks.onPlanCancel?.();} pointers.delete(event.pointerId); pinch = null; dragging = false; moved = true; down = null; this.canvas.style.cursor = this.mode === 'build' ? 'crosshair' : 'grab'; });
       on('pointerleave', () => { if (!dragging) this.pointer = null; });
       on('wheel', event => { event.preventDefault(); const point = this.screenToWorld(event.clientX, event.clientY); this.setZoom(this.target.zoom * Math.exp(-event.deltaY * .0014), point); }, { passive: false });
       on('dblclick', event => { if (this.mode) return; const p = this.screenToWorld(event.clientX, event.clientY); this.target.x = p.x; this.target.y = p.y; this.setZoom(this.target.zoom < .7 ? 1.62 : Math.min(3.1, this.target.zoom * 1.5)); });

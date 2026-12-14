@@ -40,7 +40,7 @@
   function tick(s,dt){
     initialize(s);if(!dt)return;
     const tax=root.CivilSociety.taxQuote(s),housing=root.CivilEngine.regionalHousing(s),w=s.warfare||{},job=s.currency?.adopted?s.economy?.unemployment||.05:.05;
-    const foodShort=clamp(1-s.resources.food/Math.max(1,s.population*.3),0,1);
+    const foodShort=clamp(1-s.resources.food/Math.max(1,s.population*(root.CivilEngine?.foodPerResident??.8)),0,1);
     for(const c of [...s.settlements]){
       const r=local(s,c.id),culture=s.culture?.regions[c.id],crowding=clamp(c.population/Math.max(1,housing[c.id])-1,0,1);
       const grievances=[['政府信任不足',(100-s.stability)*.68],['税负',tax.burden*32],['食物不足',foodShort*27],['失业',Math.max(0,job-.06)*75],['住房紧张',crowding*35],['厌战',(w.weariness||0)*.25],['地方疏离',Math.max(0,62-(culture?.cohesion??70))*.4],['新领地整合',Math.max(0,(c.integrationUntil||0)-s.elapsed)/25*12]];

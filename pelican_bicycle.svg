@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 700" width="1000" height="700" role="img" aria-labelledby="title desc">
+  <title id="title">Pelican riding a bicycle</title>
+  <desc id="desc">A cheerful pelican riding a blue bicycle across a simple landscape.</desc>
+  <rect width="1000" height="700" fill="#eaf6ff"/>
+  <circle cx="820" cy="125" r="58" fill="#ffd36b" opacity=".85"/>
+  <path d="M0 500 C170 450 270 485 420 465 S710 430 1000 470 L1000 700 L0 700Z" fill="#d9efcc"/>
+  <path d="M0 570 C230 540 380 565 560 545 S820 520 1000 545" fill="none" stroke="#88b979" stroke-width="7" stroke-linecap="round"/>
+
+  <!-- bicycle -->
+  <g fill="none" stroke="#245b78" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="280" cy="535" r="90"/>
+    <circle cx="700" cy="535" r="90"/>
+    <path d="M280 535 L420 535 L520 370 L700 535 L420 535 L365 410 L520 370"/>
+    <path d="M520 370 L555 322"/>
+    <path d="M535 320 L595 320"/>
+    <path d="M365 410 L335 375"/>
+  </g>
+  <g fill="none" stroke="#4e91ad" stroke-width="8" stroke-linecap="round">
+    <path d="M280 535 L220 590 M280 535 L340 590 M700 535 L640 590 M700 535 L760 590"/>
+  </g>
+  <circle cx="420" cy="535" r="18" fill="#f3ae3d" stroke="#245b78" stroke-width="7"/>
+  <path d="M420 535 L375 570 M420 535 L468 500" stroke="#245b78" stroke-width="8" stroke-linecap="round"/>
+
+  <!-- pelican body -->
+  <g stroke="#5f6872" stroke-width="8" stroke-linejoin="round">
+    <path d="M420 330 C430 250 515 210 590 245 C650 273 666 345 625 405 C597 446 523 456 463 425 C423 405 411 370 420 330Z" fill="#f7f8f5"/>
+    <path d="M455 318 C470 270 516 250 560 268 C590 280 610 315 602 350 C592 384 560 400 520 389 C481 378 448 355 455 318Z" fill="#d7dde0" stroke="none"/>
+    <path d="M466 284 C420 220 429 145 496 115 C563 86 622 127 636 187 C647 234 620 278 579 296 C543 311 493 308 466 284Z" fill="#f7f8f5"/>
+    <path d="M499 124 C518 99 553 96 574 110 C592 122 590 146 576 164 C552 190 518 181 501 162 C490 149 489 136 499 124Z" fill="#ffffff" stroke="none"/>
+    <!-- beak and pouch -->
+    <path d="M486 202 C430 188 355 204 315 238 C355 266 430 280 498 255 C522 246 530 220 510 210Z" fill="#f0a64a"/>
+    <path d="M318 239 C370 246 437 244 500 224 C484 281 420 302 356 278 C336 270 322 256 318 239Z" fill="#f5b968"/>
+    <circle cx="542" cy="177" r="9" fill="#263746" stroke="none"/>
+    <!-- wing -->
+    <path d="M480 300 C520 280 579 293 604 330 C625 362 607 403 571 414 C530 426 487 404 469 370 C455 343 458 315 480 300Z" fill="#eef1ef"/>
+    <path d="M495 326 C531 344 556 369 570 400" fill="none"/>
+    <!-- legs -->
+    <path d="M500 418 L462 530 L420 535" fill="none"/>
+    <path d="M574 415 L608 523 L646 535" fill="none"/>
+    <path d="M420 535 L397 523 M420 535 L400 548 M646 535 L672 523 M646 535 L672 549" fill="none" stroke="#d88932" stroke-width="9" stroke-linecap="round"/>
+  </g>
+
+  <!-- handlebar grip and small motion accents -->
+  <path d="M583 314 q25 -15 42 2" fill="none" stroke="#245b78" stroke-width="9" stroke-linecap="round"/>
+  <path d="M145 420 l-32 -12 M154 446 l-38 0 M845 405 l30 -17" stroke="#88b979" stroke-width="8" stroke-linecap="round"/>
+  <text x="500" y="650" text-anchor="middle" font-family="sans-serif" font-size="28" fill="#4f6f7d" letter-spacing="2">A PELICAN ON THE MOVE</text>
+</svg>
