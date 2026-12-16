@@ -4,6 +4,12 @@ node_modules/
 .env.*
 !.env.example
 
-# Personal recovered save data stays on this computer.
-recovery/*.json
-recovery/recovered-saves.js
+# Local-only previews, test tooling, design exports, and recovered saves.
+/artifacts/
+/deliverables/
+/scripts/
+/recovery/
+/_ground_preview.html
+/battle-preview.html
+/项目讨论记录.md
+/.claude/

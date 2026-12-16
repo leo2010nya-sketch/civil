@@ -1,0 +1,249 @@
+/* Development spread inside the map and office parchment frames. */
+body #detailPanel.detail-panel[data-office-panel=development]:is(.atlas-workspace,.office-atlas) {
+  inset: max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));
+  width: min(1180px,100% - 32px);
+  height: fit-content;
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  margin: auto;
+  padding: clamp(18px,2.25vw,32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  z-index: 35;
+}
+#detailPanel[data-office-panel=development] .tech-page {
+  --ink: var(--px-ink);
+  --muted: #644829;
+  --red: var(--px-wine);
+  --olive: #3c5027;
+  --rule: #84572882;
+  --paper: #f5e7bf;
+  --display: 'Songti SC',STSong,serif;
+  font-size: 14px;
+  color: var(--ink);
+  line-height: 1.6;
+  & button {
+    cursor: pointer;
+    border: 0;
+    color: inherit;
+    background: none;
+    padding: 0;
+    font: inherit;
+    border-radius: 0;
+    transition: background-color .14s,color .14s,box-shadow .14s;
+  }
+  & button:focus-visible {outline: 3px solid #1e5045;outline-offset: 2px}
+  & button:disabled {cursor: default}
+  & button:hover:not(:disabled) {color: var(--red);background-color: #fff4d4a1}
+  & header, & nav, & .tech-stats, & .tech-groups, & footer, & .tech-title, & .tech-prereq {
+    display: flex;
+    align-items: center;
+  }
+  & header {gap: 18px;margin-bottom: 14px}
+  & h2 {margin: 0;font: bold 32px/1.25 var(--display);letter-spacing: .12em}
+  & header>span {border: 1px solid var(--red);color: var(--red);font: bold 14px/1.6 var(--display);padding: 1px 8px;letter-spacing: .12em}
+  & header .icon-button {height: 44px;width: 44px}
+  & header .icon-button svg {width: 21px;height: 21px}
+  & .tech-stats {margin-left: auto;gap: clamp(12px,2.4vw,36px);color: var(--muted);font-size: 13px}
+  & .tech-stats b {font: bold 18px Georgia,serif;color: var(--olive);margin-left: 4px}
+  & nav {gap: 4px;border-bottom: 3px double var(--px-wood)}
+  & nav button {display: flex;align-items: center;justify-content: center;gap: 9px;min-height: 44px;width: 142px;font: bold 17px var(--display);letter-spacing: 2px;background: #af80432e}
+  & nav svg {width: 18px;height: 18px}
+  & nav button[aria-pressed=true] {color: #fff4d7;background: var(--red);box-shadow: inset 0 0 0 2px #682019,inset 0 0 0 3px #d6a95e}
+  & nav>span {margin-left: auto;color: var(--muted);font-size: 13px}
+  & .tech-layout {display: grid;grid-template-columns: minmax(0,1fr) clamp(274px,26vw,324px);gap: 22px;margin-top: 16px}
+  & .tech-main {min-width: 0}
+  & .tech-groups {justify-content: space-between;gap: 2px;flex-wrap: wrap}
+  & .tech-groups button {flex: 1 0 44px;min-height: 44px;font-weight: 600;letter-spacing: .1em}
+  & .tech-groups button[aria-pressed=true] {color: var(--red);box-shadow: inset 0 -3px var(--red);background: linear-gradient(transparent,#92281015)}
+  & .tech-graph {
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;
+    border-block:1px solid var(--rule);overflow:auto;scrollbar-width:thin;
+    max-height:490px;padding:0 3px 6px;
+  }
+  & .tech-graph section {min-width:0}
+  & .tech-graph h4 {
+    position:sticky;top:0;z-index:1;margin:0 0 6px;padding:9px 6px;
+    background:#ecdbb5;color:var(--olive);letter-spacing:0;border-bottom:2px solid currentColor;
+  }
+  & .tech-graph section:nth-child(2) h4 {color:#805003}
+  & .tech-graph section:last-child h4 {color:#694e3b}
+  & .tech-graph h4:after {display:none}
+  & .tech-graph h4 b {margin-left:auto;font:16px Georgia,serif}
+  & .tech-empty {text-align:center;color:var(--muted);padding:20px}
+  & .tech-node {
+    display:grid;position:relative;grid-template-columns:34% 1fr;
+    width:100%;align-items:center;min-height:72px;margin:0 0 5px;
+    padding:6px 4px;gap:0 6px;text-align:left;border:1px solid transparent;
+    border-bottom-color:var(--rule);scroll-margin-top:50px;
+  }
+  & .tech-node canvas {grid-row:span 2;width:100%;height:56px;object-fit:contain}
+  & .tech-node strong {font: bold 16px/1.45 var(--display);align-self:end}
+  & .tech-node span {font-size:12px;color:var(--muted);align-self:start}
+  & .tech-node[data-state="已建成"] span {color:var(--olive)}
+  & .tech-node[data-state="已建成"] span:before {content:'✓ '}
+  & .tech-node[data-state="可建造"] span {color:#234e36;font-weight:bold}
+  & .tech-graph section:last-child canvas {filter:sepia(.65) saturate(.5)}
+  & .tech-node[aria-pressed=true] {background:#fff1c9;border-color:var(--red);box-shadow:inset 3px 0 var(--red)}
+  & .tech-inspiration {display:grid;grid-template-columns:1fr auto;color:#77420d;margin-top:10px}
+  & .tech-inspiration small {grid-column:span 2;font-size:12px}
+  & .tech-inspiration i, & .tech-node i {
+    grid-column:span 2;height:9px;margin:4px 0;
+    background:linear-gradient(to right,#ae6810 var(--progress),#91724540 var(--progress));
+  }
+  & .tech-inspiration i {background-image:repeating-linear-gradient(to right,transparent 0 calc(10% - 2px),#f2dfb7 calc(10% - 2px) 10%),linear-gradient(to right,#ae6810 var(--progress),#91724540 var(--progress))}
+  & .tech-node i {height:4px;position:absolute;bottom:0;width:100%;margin:0}
+  & footer {gap: 8px;padding-top: 10px}
+  & footer>strong {font: bold 15px var(--display);white-space: nowrap}
+  & .tech-target {min-height: 44px;flex: 1;font-size: 13px}
+  & .tech-target span {color: var(--red);margin-right: 7px;font-size: 12px}
+  & .tech-detail {
+    background: #fff2c74d;
+    padding: 16px 20px;
+    border: 1px solid #82562c;
+    box-shadow: inset 0 0 0 3px #e6cea1,inset 0 0 0 4px var(--rule);
+    font-size: 13px;line-height: 1.75;
+  }
+  & .tech-back {display: none}
+  & .tech-title {gap: 14px;border-bottom: 1px solid var(--rule);padding-bottom: 10px}
+  & .tech-title canvas {object-fit: contain;width: 37%;height: 74px}
+  & h3 {margin: 0;font: bold 22px/1.45 var(--display)}
+  & .tech-title span {color: var(--red);font-weight: 600}
+  & .tech-detail p {margin: 10px 0;line-height: 1.7;font-size: 13px}
+  & h4 {display: flex;align-items: center;gap: 10px;color: var(--red);font: bold 15px/1.5 var(--display);letter-spacing: .07em;margin: 14px 0 5px}
+  & h4:after {content: '';flex: 1;border-top: 1px solid var(--rule)}
+  & .tech-test {display: grid;grid-template-columns: 1fr auto;margin: 5px 0 8px}
+  & .tech-test[data-met=true] b {color: var(--olive)}
+  & .tech-test i {grid-column: span 2;height: 5px;background: linear-gradient(to right,var(--olive) var(--progress),#97714042 var(--progress))}
+  & .tech-prereq {justify-content: space-between}
+  & .tech-next {display: flex;flex-wrap: wrap;gap: 4px}
+  & .tech-detail button {background: #9d64341a;border: 1px solid #83562b57;padding: 2px 7px;min-height: 30px;margin-block: 1px}
+  & .tech-detail .tech-action, & .tech-detail .tech-action:hover:not(:disabled) {display: block;width: 100%;min-height: 44px;background: var(--olive);color: #fff4d5;margin-top: 16px;letter-spacing: .12em;font: bold 16px var(--display);box-shadow: inset 0 0 0 2px #303819,inset 0 0 0 3px #b99955}
+  & .tech-detail .tech-action:hover:not(:disabled) {background: #546934}
+  & .tech-goods {border-block: 1px solid var(--rule)}
+  & .tech-goods>* {display: grid;grid-template-columns: repeat(3,minmax(0,1fr));text-align: center;align-items: center;width: 100%;padding: 8px 0}
+  & .tech-goods>div {font-size: 13px;color: var(--muted)}
+  & .tech-goods button {border-top: 1px dashed var(--rule);min-height: 112px}
+  & .tech-goods button[aria-pressed=true] {background: #fff7da80;box-shadow: inset 3px 0 var(--red)}
+  & .tech-goods span {position: relative;display: grid;justify-items: center;align-items: center}
+  & .tech-goods canvas {width: 82px;height: 56px;object-fit: contain}
+  & .tech-goods button span+span:before {content:'→';font-size: 24px;position: absolute;left: -12px;color: var(--red)}
+  & .tech-goods b {display: block;background: #efd9a9;border: 1px solid var(--rule);min-width: 66%;padding: 4px;margin: 2px 0;font: bold 16px/1.5 var(--display)}
+}
+@media (min-width: 961px) {
+  #detailPanel[data-office-panel=development] .tech-page {
+    & .tech-graph {grid-template-columns:var(--columns)}
+    & .tech-stack {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(144px,100%),1fr));gap:0 6px}
+    & .tech-node strong {font-size:14px}
+    & .tech-layout {height: clamp(474px,100dvh - 270px,592px)}
+    & .tech-main {display: flex;flex-direction: column;min-height: 0}
+    & .tech-graph, & .tech-goods {flex: 1;min-height: 0}
+    & .tech-detail {display: flex;flex-direction: column;min-height: 0}
+    & .tech-notes {overflow-y: auto;flex: 1;scrollbar-width: thin;scrollbar-color: #92603280 transparent;padding-right: 4px}
+    & .tech-notes button:focus-visible {outline-offset: -2px}
+  }
+}
+@media (max-width: 960px) {
+  #detailPanel[data-office-panel=development] .tech-page {
+    & .tech-layout {grid-template-columns: 1fr;gap: 10px}
+    & .tech-stats {gap: 10px}
+    & .tech-stats b {display: block;margin: 0}
+    & .tech-title canvas {width: 85px}
+    & .tech-detail .tech-back {display: block;float: right;background: none;border: 0;color: var(--red);margin-bottom: 6px}
+    & .tech-title {clear: both}
+  }
+}
+@media (max-width: 665px) {
+  body #detailPanel.detail-panel[data-office-panel=development]:is(.atlas-workspace,.office-atlas) {
+    inset: 8px;width: calc(100% - 16px);max-height: calc(100dvh - 20px);padding: 12px;
+  }
+  #detailPanel[data-office-panel=development] .tech-page {
+    & header {flex-wrap: wrap;gap: 4px 12px;margin-bottom: 10px}
+    & h2 {font-size: 24px}
+    & header .icon-button {margin-left: auto}
+    & .tech-stats {order: 2;width: 100%;font-size: 12px;justify-content: space-around;text-align: center}
+    & .tech-stats b {font-size: 16px}
+    & nav button {width: auto;font-size: 14px;gap: 4px;padding-inline: 8px;letter-spacing: 0}
+    & nav>span {font-size: 12px}
+    & .tech-layout {margin-top: 4px}
+    & .tech-groups button {flex-basis: 15%;padding-inline: 2px;font-size: 13px}
+    & .tech-graph {gap:5px;max-height:430px}
+    & .tech-graph h4 {font-size:13px;gap:2px;padding:8px 2px}
+    & .tech-graph h4 b {font-size:12px}
+    & .tech-node {display:flex;flex-direction:column;gap:1px;text-align:center;padding:4px 0}
+    & .tech-node strong, & .tech-node span {align-self:center;font-size:12px}
+    & .tech-node canvas {height:45px}
+    & footer {gap: 2px;padding-top: 4px}
+    & footer strong {display: none}
+    & .tech-target {font-size: 12px}
+    & .tech-target span {display: block;margin: 0}
+    & .tech-detail button {min-height: 40px}
+    & .tech-goods button, & .tech-goods b {font-size: 13px}
+    & .tech-goods b {min-width: 74%}
+    & .tech-goods canvas {width: 65px}
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #detailPanel[data-office-panel=development] .tech-page button {transition: none}
+}
+
+/* Route view uses the same node data and portraits as the progress list. */
+#detailPanel[data-office-panel=development] .tech-page {
+  & .tech-view {display:flex;align-items:center;gap:4px;border-top:1px solid var(--rule);padding:6px 0}
+  & .tech-view span {margin-right:auto;color:var(--muted);font-size:13px}
+  & .tech-view button {padding:5px 14px;font-weight:600;font-size:13px;border:1px solid var(--rule)}
+  & .tech-view button[aria-pressed=true] {background:var(--olive);color:var(--paper)}
+  & .tech-route {
+    position:relative;isolation:isolate;overflow:visible;height:440px;
+    grid-template-columns:repeat(var(--steps),minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));
+    padding:0;gap:0;background:radial-gradient(#844d2226 .8px,transparent 1px) center/12px 12px;
+  }
+  & .tech-route svg {
+    position:absolute;inset:0;width:100%;height:100%;z-index:-1;
+    fill:none;color:#997345;stroke-width:2;stroke-dasharray:4 3;
+  }
+  & .tech-route g {stroke:currentColor}
+  & .tech-route .built {color:var(--olive);stroke-dasharray:none}
+  & .tech-route .traced {color:var(--red);stroke-dasharray:none;stroke-width:2.6}
+  & .tech-route .tech-node {
+    grid-column:var(--col);grid-row:var(--row);place-self:center;
+    display:flex;flex-direction:column;justify-content:center;text-align:center;
+    width:80%;height:84%;min-width:0;min-height:0;margin:0;padding:4px 0;gap:0;
+    border:1px solid #947043;background:#e8d4aa url(assets/ui/parchment/grain.png);
+    box-shadow:inset 0 0 0 3px #fff9d94d,2px 3px #592e142b;
+  }
+  & .tech-route canvas {width:90%;height:58%;min-height:0;object-fit:contain}
+  & .tech-route .tech-node strong {align-self:center;font-size:clamp(13px,1.2vw,16px);line-height:1.35}
+  & .tech-route .tech-node span {align-self:center;line-height:1.35}
+  & .tech-route [data-state="未解锁"] canvas {filter:sepia(.65) saturate(.5)}
+  & .tech-route .tech-node:is([data-state="可建造"],[data-state="已建成"]) {background-color:#f6edcd;border-color:var(--olive)}
+  & .tech-route [data-state="可建造"] span {background:var(--olive);color:#fff7dc;padding-inline:7px}
+  & .tech-route [data-state="灵感"] span {color:#7a4208;font-weight:bold}
+  & .tech-route .tech-node:hover:not(:disabled) {background-color:#fff6d8}
+  & .tech-route .tech-node[aria-pressed=true] {background-color:#fff0cb;border-color:var(--red);box-shadow:inset 0 0 0 2px var(--red),inset 0 0 0 4px #d9a95c,2px 3px #592e142b}
+  & .tech-route .tech-node i {width:80%;bottom:5px;height:3px}
+  & .tech-route [data-state="灵感"] {padding-bottom:9px}
+  & .tech-inspiration small {line-height:1.55}
+}
+@media(max-width:665px) {
+  #detailPanel[data-office-panel=development] .tech-page {
+    & .tech-view span {font-size:12px;line-height:1.4}
+    & .tech-view button {flex-shrink:0;padding:7px;font-size:12px}
+    & .tech-main {container-type:inline-size}
+    & .tech-route {height:calc(var(--steps)*105px);max-height:none;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(var(--steps),minmax(0,1fr))}
+    & .tech-route svg {transform:matrix(0,1,1,0,0,0);transform-origin:0 0;width:calc(var(--steps)*105px - 2px);height:100cqw}
+    & .tech-route .tech-node {grid-row:var(--col);grid-column:var(--row);width:84%;height:80%}
+    & .tech-route .tech-node strong {font-size:12px}
+    & .tech-route canvas {height:51%}
+  }
+}
+
+.hud .resources {position:relative}
+#completionText {
+  position:absolute;left:0;right:0;bottom:0;transform:translateY(70%);
+  z-index:1;pointer-events:none;opacity:0;text-align:center;
+  font-size:clamp(12px,1vw,15px);font-weight:bold;color:#fff5cc;
+  text-shadow:0 1px 3px #261508,0 0 5px #261508;
+}
+@media (max-width:760px) {
+  #completionText {transform:translateY(35%)}
+}

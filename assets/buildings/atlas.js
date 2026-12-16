@@ -58,6 +58,7 @@
   }
 
   window.CivilBuildingAtlas = {
+    artType(type) { return type === 'forge' ? 'toolworks' : type === 'toolworks' ? 'forge' : type; },
     key, eras, regions,
     get ready() { return Boolean(sprites && image.complete && image.naturalWidth); },
     draw(context, building, land, era) {
@@ -132,5 +133,5 @@
       replacements.set(type, replacement);
     }
   };
-  image.src = new URL('buildings.png?v=4', script.src).href;
+  image.src = new URL('buildings.png?v=5', script.src).href;
 })();

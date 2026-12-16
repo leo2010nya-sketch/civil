@@ -29,6 +29,7 @@
   function capacity(n,key){const defs=definitions();return (n.storage?.base[key]||L().resources.find(r=>r.id===key)?.base||0)+complete(n).reduce((v,b)=>v+((defs.get(b.type)?.storage||0)+(b.type==='warehouse'?1500:0)+(key==='food'&&b.type==='granary'?2000:0))*(b.size||1),0);}
   function room(n,key){return Math.max(0,capacity(n,key)-(n.resources[key]||0));}
   function canBuild(n,c,d){
+    if(d?.id==='expo')return false;
     if(!d||n.population<(d.requiredPopulation||0)||c.population<(d.requiredCityPopulation||0)||n.technology<(d.requiredKnowledge||0))return false;
     if(d.requiredIndustry&&!n.industrialized)return false;
     if(root.CivilStatecraft.currencyShare(n)<.9&&(d.requiresCurrency||d.cost?.treasury))return false;
@@ -54,10 +55,6 @@
     if(Object.entries(cost).some(([k,v])=>(n.resources[k]||0)<v))return false;
     for(const[k,v]of Object.entries(cost))n.resources[k]-=v;
     c.assets.push({id:`foreign-${n.id}-${++n.development.serial}`,type,size:1,...p,settlementId:c.id,automatic:true,status:'building',progress:0,started:s.elapsed,years:d.years*(sample(s,p).buildCost||1),cost});
-    // Match the map's visibility threshold, which excludes the feathered fog edge.
-    if(!s.explored.some(area=>Math.hypot(p.x-area.x,p.y-area.y)<area.radius*.90)){
-      s.explored.push({x:p.x,y:p.y,radius:120});
-    }
     c.assetVersion=(c.assetVersion||0)+1;return true;
   }
   function plan(s,n){
@@ -93,7 +90,7 @@
     root.CivilStatecraft.economicPolicyTick(n,dt);
     const d=n.development,defs=definitions(),war=s.warfare?.wars.find(w=>w.nationId===n.id),interstate=Object.values(s.statecraft?.relations||{}).some(r=>r.war&&(r.a===n.id||r.b===n.id)),pace=(war||interstate)?.35:1;
     n.military ||= {soldiers:war?.enemySoldiers??n.population*.01,productionLaw:n.currency?'professional':'militia'};
-    const targetRatio=Math.min(.1,n.military.ratio??(war?.06:.01)),recruits=Math.max(0,n.population*targetRatio-(war?.enemySoldiers??n.military.soldiers))*.3*dt*(n.development.last.supply??1);if(war)war.enemySoldiers=Math.min(n.population,war.enemySoldiers+recruits);else n.military.soldiers=Math.min(n.population,n.military.soldiers+recruits);
+    const targetRatio=Math.min(.1,war&&n.frontierDefense?n.frontierDefense:n.military.ratio??(war?.06:.01)),recruits=Math.max(0,n.population*targetRatio-(war?.enemySoldiers??n.military.soldiers))*.3*dt*(n.development.last.supply??1);if(war)war.enemySoldiers=Math.min(n.population,war.enemySoldiers+recruits);else n.military.soldiers=Math.min(n.population,n.military.soldiers+recruits);
     const buildings=assets(n),finished=buildings.filter(b=>b.status==='complete'),soldiers=Math.min(n.population,war?.enemySoldiers??n.military?.soldiers??n.population*.01);
     const labor=clamp((n.population*.54-soldiers*(n.military?.productionLaw==='militia'?.35:1)-buildings.filter(b=>b.status==='building').length*2)/Math.max(12,n.population*.54,buildings.length*2),0,1);
     const disorder=clamp((n.stability-15)/40,.35,1),work=labor*disorder*(1-root.CivilEconomy.distress(n)*.3)*(n.rebellionUntil>s.elapsed?.65:1),tool=E().technologySummary(n).production;
@@ -113,12 +110,16 @@
     for(const b of finished){const def=defs.get(b.type);if(!def?.output)continue;let factor=(b.size||1)*work*dt*E().technologySummary(n).production;
       const mine=M().mapping[b.type];if(mine){const deposit=M().depositFor(s,b);factor*=deposit?.quality||0;for(const v of Object.values(def.output))factor=Math.min(factor,deposit?M().remaining(s,deposit)/v:0);}
       for(const[k,v]of Object.entries(def.input||{}))factor=Math.min(factor,n.resources[k]/v);
-      for(const[k,v]of Object.entries(def.output))factor=Math.min(factor,space(k)/v);
+      for(const[k,v]of Object.entries(def.output))factor=Math.min(factor,(L().coinRoom(n,k)??space(k))/v);
       for(const[k,v]of Object.entries(def.input||{}))use(k,v*factor);
-      for(const[k,v]of Object.entries(def.output))add(k,mine?M().take(s,b,v*factor,true):v*factor);
+      for(const[k,v]of Object.entries(def.output)){
+        const amount=mine?M().take(s,b,v*factor,true):v*factor;
+        if(L().coinRoom(n,k)!=null)n.resources.treasury+=amount*L().goldValue;
+        else add(k,k==='tools'?L().whole(n,'tools',amount):amount);
+      }
     }
     const need=n.population*E().foodPerResident*dt,paid=use('food',need),satisfaction=need?paid/need:1;
-    for(const[k,rate]of [['tools',n.population*.0003],['cloth',n.population*.0006],['medicine',n.population*.00008],['coal',finished.filter(b=>b.type==='factory').reduce((v,b)=>v+2*(b.size||1),0)]])use(k,rate*dt);
+    for(const[k,rate]of [['tools',n.population*.0003],['cloth',n.population*.0006],['medicine',n.population*.00008],['coal',finished.filter(b=>b.type==='steamplant').reduce((v,b)=>v+4*(b.size||1),0)]])use(k,k==='tools'?L().whole(n,'wear',rate*dt):rate*dt);
     let supply=1;const active=!!war||interstate;
     for(const[k,rate]of [['food',soldiers*(active?.55:.17)],['iron',soldiers*(active?.035:.012)],['wood',soldiers*(active?.12:.025)],['treasury',n.currency?soldiers*(active?.35:.1)*root.CivilStatecraft.currencyShare(n):0]])if(rate>0){let amount=use(k,rate*dt);if(k==='iron')amount+=use('copper',Math.max(0,rate*dt-amount));supply=Math.min(supply,k==='treasury'?1-root.CivilStatecraft.currencyShare(n)+root.CivilStatecraft.currencyShare(n)*amount/(rate*dt):amount/(rate*dt));}
     if(war){war.enemySupply=supply;war.enemySoldiers=Math.min(war.enemySoldiers,n.population);if(supply<.5)war.enemySoldiers=Math.max(0,war.enemySoldiers*(1-.1*dt));}
@@ -144,7 +145,20 @@
     n.military ||= {soldiers:soldiers,productionLaw:'professional'};n.military.supply=supply;n.military.soldiers=war?war.enemySoldiers:Math.min(n.population,n.military.soldiers);const healthTarget=Math.max(.35,Math.min(1,satisfaction*disorder*(1-soldiers/Math.max(1,n.population)*.8)));n.monetaryPressure=Math.max(0,(n.monetaryPressure||0)*Math.exp(-dt/8));n.economicHealth=(n.economicHealth??1)+(Math.max(.35,healthTarget-Math.min(.4,(n.monetaryPressure||0)*.05))-(n.economicHealth??1))*(1-Math.exp(-dt/4));root.CivilEconomy.distressTick(s,n,dt);
     d.planning+=dt;if(d.planning>=E().automaticConstruction.interval){d.planning%=E().automaticConstruction.interval;E().urbanTick(s,n,E().automaticConstruction.interval);plan(s,n);}
   }
-  function advance(s,dt){initialize(s);for(const n of s.neighbors){const d=n.development;d.pending=(d.pending||0)+Math.max(0,dt);while(d.pending+1e-8>=.05){step(s,n,.05);d.pending=Math.max(0,d.pending-.05);}}}
+  function advance(s,dt){
+    if(s.ended)return;
+    initialize(s);
+    if(root.CivilTerritory.resolveCollapses(s))return;
+    for(const n of s.neighbors)n.development.pending=(n.development.pending||0)+Math.max(0,dt);
+    while(s.neighbors.some(n=>n.development.pending+1e-8>=.05)){
+      for(const n of s.neighbors){
+        const d=n.development;
+        if(d.pending+1e-8<.05)continue;
+        step(s,n,.05);d.pending=Math.max(0,d.pending-.05);
+      }
+      root.CivilTerritory.resolveCollapses(s);
+    }
+  }
   // Wall-clock timing stays outside saves; only unprocessed simulation time persists.
   function schedule(s,{now=0,frameMs=16.7,workMs=0,force=false}={}){
     let r=runtimes.get(s);if(!r){r={last:now,interval:1000,frame:16.7,work:0,cost:0,healthy:0};runtimes.set(s,r);}

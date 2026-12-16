@@ -1,7 +1,7 @@
 (function(root){
   'use strict';
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number.isFinite(v)?v:a));
-  const goals=[{id:'security',name:'边境安全',description:'稳定边境并结束冲突。'},{id:'commerce',name:'商业通行',description:'争取二十年贸易安排，对方对本国出口关税最高 2%。'},{id:'territory',name:'取得领土',description:'要求转移一座目标城市，需要更明显的战局优势。'}];
+  const goals=[{id:'security',name:'边境安全',description:'稳定边境并结束冲突。'},{id:'commerce',name:'商业通行',description:'争取二十年贸易安排，对方对本国出口关税最高 2%。'},{id:'territory',name:'取得领土',description:'战分达到 40 可议和取得目标城。达到 60 或获胜并耗尽对方兵力，可吞并全境。'}];
   const levels=[{id:'none',name:'解散',fraction:0},{id:'levy',name:'地方征召',fraction:.025},{id:'army',name:'常备动员',fraction:.065},{id:'mass',name:'全面动员',fraction:.1}];
   let hooks={};
   const currency=s=>root.CivilStatecraft.currencyShare(s)>0;
@@ -19,7 +19,13 @@
     delete weapons.spear;
     weapons.medium??={};
     weapons.high??={};
-    w.items.horses??=0;
+    for(const grade of ['medium','high'])for(const [material,v] of Object.entries(weapons[grade])){
+      if(!Number.isInteger(v))weapons[grade][material]=root.CivilLogistics.whole(s,grade+material,v);
+    }
+    for(const key of ['horses','goods']){
+      w.items[key]??=0;
+      if(!Number.isInteger(w.items[key]))w.items[key]=root.CivilLogistics.whole(s,key,w.items[key]);
+    }
     if(w.level!=='custom'&&!levels.some(l=>l.id===w.level))w.level='none';
     w.soldiers=clamp(w.soldiers||0,0,s.population);
     for(const n of s.neighbors||[]){n.truceUntil??=0;n.foodStock??=n.population*3;n.warExhaustion??=0;}
@@ -51,7 +57,7 @@
     copper:{name:'铜制',attack:1.10,defense:1.05},
     iron:{name:'铁制',attack:1.20,defense:1.10}
   };
-  const horseRate=.5;
+  const horseRate=1, goodsRate=2;
   const stock=(s,w,grade,material)=>grade==='low'?s.resources.tools||0:w.items.weapons[grade]?.[material]||0;
   function recruitmentLimit(s,w,type,d,material,available,knights){
     if(type==='knight'){
@@ -85,21 +91,21 @@
     const horses={id:'horse',name:'马匹',workshop:'horsefarm',stock:w.items.horses,rate:(counts.horsefarm||0)*horseRate};
     return {trees:[{id:'buildings',name:'建筑树',items:(root.CivilEngine.buildings||[]).filter(b=>b.id!=='fire').map(b=>({id:b.id,name:b.name,unlocked:b.requiredKnowledge<=s.knowledge}))},
       {id:'items',name:'物品树',items:[...equipment,horses,
-        {id:'household',name:'生活用品',workshop:'workshop',rate:counts.workshop||0,bonus:'满意度'}]}],
+        {id:'household',name:'生活用品',workshop:'workshop',rate:(counts.workshop||0)*goodsRate,bonus:'满意度'}]}],
       equipment,horses,recruits,knights,knightLimit:Math.floor(s.population/1000),
       units:w.units.map(u=>({...u,name:unitDefinitions[u.type]?.name||u.type})),available};
   }
   function produceWeapons(s,material,tools){
     const weapons=initialize(s).items.weapons;
-    weapons.medium[material]=(weapons.medium[material]||0)+tools/10;
-    weapons.high[material]=(weapons.high[material]||0)+tools/100;
+    weapons.medium[material]=(weapons.medium[material]||0)+root.CivilLogistics.whole(s,'medium'+material,tools/10);
+    weapons.high[material]=(weapons.high[material]||0)+root.CivilLogistics.whole(s,'high'+material,tools/100);
   }
   function produceItems(s,dt){
     const w=initialize(s);
     for(const b of s.buildings){
       if(b.status!=='complete')continue;
-      if(b.type==='horsefarm')w.items.horses+=(b.size||1)*horseRate*dt;
-      if(b.type==='workshop')w.items.goods+=2*dt;
+      if(b.type==='horsefarm')w.items.horses+=root.CivilLogistics.whole(s,'horses',(b.size||1)*horseRate*dt);
+      if(b.type==='workshop')w.items.goods+=root.CivilLogistics.whole(s,'goods',(b.size||1)*goodsRate*dt);
     }
   }
   function recruitUnit(s,type,count=1,material){
@@ -193,15 +199,22 @@
       stationed+=count;
       if(!war.aggressor&&home&&building.settlementId===home.id)defenders.push({building,count});
     }
-    return {home,defenders,local:defenders.reduce((sum,entry)=>sum+entry.count,0),
+    const allied=(war.participants?.player||[]).reduce((sum,id)=>sum+Math.floor((s.neighbors.find(x=>x.id===id)?.population||0)*.045),0);
+    return {home,defenders,local:defenders.reduce((sum,entry)=>sum+entry.count,0),allied,
       field:(s.warfare.soldiers-stationed)/Math.max(1,s.warfare.wars.length)};
+  }
+  function battleTerrain(s,war,forces){
+    const n=s.neighbors.find(n=>n.id===war.nationId),home=forces.home;
+    if(!war.aggressor||war.goal?.type==='territory')return 'urban';
+    const p=home&&n&&root.CivilTerrain?.sample((home.x+n.x)/2,(home.y+n.y)/2,s.seed,s.geographyVersion||1);
+    return p?.mountain||p?.landform==='hill'||p?.landform==='mountain'?'hill':p?.forest?'forest':'plain';
   }
   function probability(s,war,forces=battleForces(s,war)){
     const w=initialize(s),n=s.neighbors.find(n=>n.id===war.nationId);
     if(!n)return .5;
-    if(forces.field+forces.local<1)return 0;
-    if(war.enemySoldiers<1)return 1;
-    const force=Math.sqrt((forces.field+forces.local*1.5+15)/(war.enemySoldiers+15));
+    if(forces.field+forces.local+(forces.allied||0)<1)return 0;
+    if(war.enemySoldiers+(war.alliedForce||0)<1)return 1;
+    const force=Math.sqrt((forces.field+forces.local*1.5+(forces.allied||0)*1.2+15)/(war.enemySoldiers+(war.alliedForce||0)+15));
     const readiness=combatReadiness(s,war,forces);
     return clamp(.5+Math.log(force)*.24+readiness,.07,.93);
   }
@@ -213,12 +226,16 @@
     const foreignCity=(n.cities||[]).find(c=>c.id===war.goal?.cityId)||(n.cities||[])[0];
     const enemyDefense=(foreignCity?.assets||[]).filter(b=>b.status==='complete').reduce((v,b)=>v+(root.CivilEngine.buildings.find(d=>d.id===b.type)?.defense||0)*(b.segment?(b.type==='wall'?.25:1/3):b.size||1),0);
     const defense=war.aggressor?-Math.min(70,enemyDefense)/300:(hooks.defenseAt?.(s,home?.x??n.x,home?.y??n.y)||0)/240;
-    return Math.log(tech*(root.CivilEngine?.technologySummary(s).combat||1)/(enemyTech*(root.CivilEngine?.technologySummary(n).combat||1)))*.24+(support(s)-55)/260+(w.supply-.8)*.25-((war.enemySupply??.8)-.8)*.25+defense+(w.productionLaw==='militia'?-.06:0)+(n.military?.productionLaw==='militia'?.06:0)+alliedSupport(s,war);
+    const terrain=battleTerrain(s,war,forces),terrainEdge=terrain==='urban'?.105:terrain==='hill'?.075:terrain==='forest'?.045:0;
+    return Math.log(tech*(root.CivilEngine?.technologySummary(s).combat||1)/(enemyTech*(root.CivilEngine?.technologySummary(n).combat||1)))*.24+(support(s)-55)/260+(w.supply-.8)*.25-((war.enemySupply??.8)-.8)*.25+defense+(war.aggressor?-terrainEdge:terrainEdge)+(w.productionLaw==='militia'?-.06:0)+(n.military?.productionLaw==='militia'?.06:0)+alliedSupport(s,war);
   }
   const defaultPositions=Array.from({length:8},(_,i)=>({x:1+i%4*2,y:5+Math.floor(i/4)*2}));
   function simulateBattle(s,war,forces){
     const w=initialize(s);
-    const engaged=forces.field+forces.local;
+    const terrain=battleTerrain(s,war,forces),defending=war.aggressor?'enemy':'player';
+    const alliedEnemy=war.alliedForce||0;
+    const ownEngaged=forces.field+forces.local;
+    const engaged=ownEngaged+(forces.allied||0);
     function units(positions,count,side){
       const size=Math.min(positions.length,Math.floor(count));
       const occupied=side==='player'?[...positions.filter(p=>p.unitId),...positions.filter(p=>!p.unitId)]:positions;
@@ -230,10 +247,11 @@
       });
     }
     const friendly=units(defaultPositions,engaged,'player');
-    const enemy=units(Array.from({length:20},(_,i)=>({x:4+i%5,y:5+Math.floor(i/5)})),war.enemySoldiers,'enemy');
+    const enemy=units(Array.from({length:20},(_,i)=>({x:4+i%5,y:5+Math.floor(i/5)})),war.enemySoldiers+alliedEnemy,'enemy');
     const groups=[friendly,enemy],frames=[];
     const readiness=clamp(combatReadiness(s,war,forces),-.45,.45);
     const strength=[Math.exp(readiness*2)*(1+.5*forces.local/Math.max(1,engaged)),Math.exp(-readiness*2)];
+    const terrainBonus={plain:1,forest:1.12,hill:1.18,urban:1.24}[terrain];
     const snapshot=()=>frames.push(groups.flat().map(({id,side,name,x,y,men,initial,attack,defense,maxDefense})=>({id,side,name,x,y,men,initial,attack,defense,maxDefense})));
     const remaining=group=>group.reduce((sum,unit)=>sum+unit.men,0);
     snapshot();
@@ -251,12 +269,14 @@
           if(!nearest)continue;
           if(distance<=unit.range){
             if(hooks.random(s)>=nearest.speed){
-              const hit=unit.attack*strength[side];
+              const hit=unit.attack*strength[side]/(side===(defending==='player'?0:1)?terrainBonus:1);
               damage.set(nearest,(damage.get(nearest)||0)+hit);
             }
           }else{
-            unit.nextX=unit.x+(nearest.x-unit.x)*.24/distance;
-            unit.nextY=unit.y+(nearest.y-unit.y)*.24/distance;
+            const attacking=side!==(defending==='player'?0:1);
+            const pace=terrain==='hill'?(attacking?.12:.22):terrain==='forest'?(attacking?.15:.22):terrain==='urban'?(attacking?.16:.23):.24;
+            unit.nextX=unit.x+(nearest.x-unit.x)*pace/distance;
+            unit.nextY=unit.y+(nearest.y-unit.y)*pace/distance;
           }
         }
       }
@@ -275,7 +295,8 @@
     const playerRemaining=friendly.reduce((sum,u)=>sum+(u.men>0?u.initial:0),0),enemyRemaining=enemy.reduce((sum,u)=>sum+(u.men>0?u.initial:0),0);
     const won=friendly.length>0&&(!enemy.length||
       playerRemaining/engaged>enemyRemaining/war.enemySoldiers);
-    return {won,frames,losses:Math.max(0,engaged-playerRemaining),enemyLosses:Math.max(0,war.enemySoldiers-enemyRemaining)};
+    const totalPlayerLoss=Math.max(0,engaged-playerRemaining),totalEnemyLoss=Math.max(0,war.enemySoldiers+alliedEnemy-enemyRemaining);
+    return {won,frames,losses:totalPlayerLoss*ownEngaged/Math.max(1,engaged),alliedLosses:totalPlayerLoss*(forces.allied||0)/Math.max(1,engaged),enemyLosses:totalEnemyLoss*war.enemySoldiers/Math.max(1,war.enemySoldiers+alliedEnemy),enemyAlliedLosses:totalEnemyLoss*alliedEnemy/Math.max(1,war.enemySoldiers+alliedEnemy),terrain};
   }
   function goalLabel(s,goal,n){const d=goals.find(g=>g.id===goal?.type);const c=(n?.cities||s.settlements||[]).find(c=>c.id===goal?.cityId);return (d?.name||'边境安全')+(c?' · '+c.name:'');}
   function validateGoal(s,n,input){const goal=typeof input==='string'?{type:input}:input||{type:'security'};if(!goals.some(g=>g.id===goal.type))return null;if(goal.type==='territory'&&!n.cities?.some(c=>c.id===goal.cityId))return null;return {type:goal.type,...(goal.type==='territory'?{cityId:goal.cityId}:{})};}
@@ -288,16 +309,20 @@
     if(goal.type==='commerce'){n.commercialTreaty={beneficiary:winner,until:s.elapsed+20};n.tradeOpen=true;n.embargo=false;n.relation=Math.max(55,n.relation);n.tension=Math.min(25,n.tension);return {ok:true,message:'二十年商业条约已生效'};}
     n.tension=Math.min(20,n.tension);return {ok:true,message:'边境安全约定已生效'};
   }
+  function decisiveVictory(war){
+    return war.score>=60 || (war.enemySoldiers<1 && war.lastBattle?.won && !war.lastBattle.running);
+  }
   function offers(s,war){
     const n=s.neighbors.find(n=>n.id===war.nationId),years=s.elapsed-war.started;
     const payment={food:Math.ceil(Math.max(20,s.population)),...(currency(s)?{treasury:Math.ceil(s.population*.025)}:{})};
     const goal=war.goal||{type:'security'},valid=goal.type!=='territory'||n?.cities.some(c=>c.id===goal.cityId);
+    const annex=goal.type==='territory'&&decisiveVictory(war);
     const required=goal.type==='territory'?40:goal.type==='commerce'?20:15;
     const stock=Math.max(0,n?.foodStock??n?.resources?.food??0);
     const percent=war.score>=36?18:war.score>=24?15:12;
     const amount=Math.min(stock,Math.ceil(stock*percent/100));
     const ready=war.score>=12||war.enemySoldiers<1;
-    return [{id:'objective',name:'落实目标：'+goalLabel(s,goal,n),accepted:valid&&war.score>=required,cost:{},drawback:goal.type==='territory'?'转移目标城市与当地人口和设施，随后需要整合。':goal.type==='commerce'?'开放商路并降低对方对本国出口的关税，上限 2%，持续二十年。':'以条约稳定边境，保留双方现有领土。'}, {id:'ceasefire',name:'互相停战',accepted:war.score>=8||years>=6||war.enemySoldiers<20,cost:{},drawback:'双方停止交战，十二年内不再开战。'},
+    return [{id:'objective',name:annex?'吞并全境':'落实目标：'+goalLabel(s,goal,n),accepted:annex||(valid&&war.score>=required),cost:{},drawback:annex?'接收全部城市、居民、设施与储备。':goal.type==='territory'?'转移目标城市与当地人口和设施，随后需要整合。':goal.type==='commerce'?'开放商路并降低对方对本国出口的关税，上限 2%，持续二十年。':'以条约稳定边境，保留双方现有领土。'}, {id:'ceasefire',name:'互相停战',accepted:war.score>=8||years>=6||war.enemySoldiers<20,cost:{},drawback:'双方停止交战，十二年内不再开战。'},
       {id:'reparations',name:'赔偿议和',accepted:true,cost:payment,drawback:'支付赔偿换取停战，已承受的伤亡和厌战不会消失。'},
       {id:'concession',name:'要求对方赔偿',accepted:ready&&amount>0,cost:{},amount,
         drawback:!amount?'对方没有可赔付的粮食。':!ready?
@@ -309,26 +334,38 @@
     return {goals,totals:{...w.totals},history:w.history,level:w.level,levels:levels.filter(l=>l.id!=='army'||s.buildings.some(b=>b.type==='barracks'&&b.status==='complete')),soldiers:Math.floor(w.soldiers),available:s.population>=1&&s.settlements.length>0,maxSoldiers:target(s),support:support(s),weariness:w.weariness,supply:w.supply,...c,productionLaw:w.productionLaw,mobilizationRatio:target(s)/Math.max(1,s.population),laborPenalty:clamp(w.soldiers/Math.max(1,s.population*.54)*(w.productionLaw==='militia'?.35:1),0,1),
       wars:w.wars.map(war=>({...war,goalLabel:goalLabel(s,war.goal,s.neighbors.find(n=>n.id===war.nationId)),enemyGoalLabel:goalLabel(s,war.enemyGoal),targets:s.neighbors.find(n=>n.id===war.nationId)?.cities||[],name:s.neighbors.find(n=>n.id===war.nationId)?.name||'邻国',probability:probability(s,war),offers:offers(s,war)}))};
   }
-  function mobilize(s,level){
-    const w=initialize(s),option=summary(s).levels.find(l=>l.id===level);
-    if(!summary(s).available||!option)return {ok:false,message:'当前不能执行这项动员。'};
+  function mobilize(s,level,ratio){
+    const w=initialize(s),q=summary(s);
+    const option=level==='custom'&&Number.isFinite(ratio)&&ratio>0&&ratio<=.1?{fraction:ratio}:q.levels.find(l=>l.id===level);
+    if(!q.available||!option)return {ok:false,message:'当前不能执行这项动员。'};
     if(level==='none'&&w.wars.length)return {ok:false,message:'需要先结束战争。'};
-    if(level===w.level)return {ok:true,message:'动员安排保持不变'};
-    const raising=option.fraction>(levels.find(l=>l.id===w.level)?.fraction||0),food=raising?Math.ceil(s.population*option.fraction*.1):0;
-    if(s.resources.food<food)return {ok:false,message:`需要 ${food} 粮食来组织征召。`};
-    s.resources.food-=food;w.totals.food+=food;w.level=level;
-    if(raising)w.soldiers=Math.max(w.soldiers,Math.min(target(s),Math.max(1,target(s)*.35)));else w.soldiers=Math.min(w.soldiers,target(s));
+    const previous=target(s),oldLevel=w.level,oldRatio=w.ratio;
+    w.level=level;
+    if(level==='custom')w.ratio=ratio;
+    const goal=target(s),raising=goal>previous || (goal>0&&w.soldiers<1);
+    const food=raising?Math.ceil(s.population*option.fraction*.1):0;
+    if(s.resources.food<food){
+      w.level=oldLevel;w.ratio=oldRatio;
+      return {ok:false,message:`需要 ${food} 粮食来组织征召。`};
+    }
+    s.resources.food-=food;w.totals.food+=food;
+    const first=raising?Math.max(1,Math.ceil(goal*.35)):0;
+    w.soldiers=Math.min(goal,Math.max(w.soldiers,first));
+    if(!goal || raising){w.recruitProgress=0;w.attritionProgress=0;}
     w.units.length=Math.min(w.units.length,Math.floor(w.soldiers));
     garrisonEntries(s);
     return {ok:true,message:level==='none'?'部队已解散':'已征召首批士兵，其余人员逐步集结'};
   }
-  function begin(s,n,aggressor,goal={type:'security'}){
+  function begin(s,n,aggressor,goal={type:'security'},mode='solo',participants={player:[],enemy:[]}){
     const w=initialize(s);
     if(!aggressor&&w.level==='none'){w.level='levy';w.soldiers=Math.min(target(s)*.3,s.population*.01);}
     const frontier=s.settlements.slice(1).sort((a,b)=>Math.hypot(a.x-n.x,a.y-n.y)-Math.hypot(b.x-n.x,b.y-n.y))[0];
     const territorial=!aggressor&&frontier&&root.CivilTerrain.hash(n.x,n.y,s.seed+9901)>.4;
     const enemyGoal=territorial?{type:'territory',cityId:frontier.id}:!aggressor?{type:'commerce'}:{type:'security'};
-    w.wars.push({goal,goalChosen:aggressor,enemyGoal,nationId:n.id,started:s.elapsed,score:0,enemySoldiers:Math.floor(n.population*.045),aggressor,formal:true,reason:reasonFor(aggressor?goal:enemyGoal,aggressor?'宣战':'对方宣战'),nextBattle:s.elapsed+2,lastBattle:null,losses:0,enemyLosses:0,costs:{food:0,wood:0,treasury:0}});
+    const defenseRatio=n.frontierDefense||.045;
+    const initialForce=Math.min(Math.floor(n.population*.1),Math.max(1,Math.floor(n.population*defenseRatio)));
+    const alliedForce=(participants.enemy||[]).reduce((sum,id)=>sum+Math.floor((s.neighbors.find(x=>x.id===id)?.population||0)*.045),0);
+    w.wars.push({goal,goalChosen:aggressor,enemyGoal,nationId:n.id,started:s.elapsed,score:0,enemySoldiers:initialForce,aggressor,formal:true,reason:reasonFor(aggressor?goal:enemyGoal,aggressor?'宣战':'对方宣战'),nextBattle:s.elapsed+2,lastBattle:null,losses:0,enemyLosses:0,costs:{food:0,wood:0,treasury:0},battleMode:mode,participants:{player:[...(participants.player||[])],enemy:[...(participants.enemy||[])]},alliedForce});
     n.commercialAlliance=null;n.militaryAlliance=null;n.tradeOpen=false;n.tradeLast={imported:0,exported:0,tariff:0};n.relation=0;n.tension=100;
     hooks.event?.(s,'failure',aggressor?`向${n.name}宣战`:`${n.name}发动战争`,'本国目标：'+goalLabel(s,goal,n)+'；对方目标：'+goalLabel(s,enemyGoal)+'。边境贸易已中断，军队持续消耗补给，战斗自动结算。',{nationId:n.id,warDeclaration:true,dedupe:`war:${n.id}:${s.elapsed}`});
   }
@@ -348,7 +385,26 @@
     if(n.pactUntil>s.elapsed||n.truceUntil>s.elapsed)return {ok:false,message:'双方仍有有效的和平约定。'};
     if(w.soldiers<1)return {ok:false,message:'请先组织动员。'};
     const goal=validateGoal(s,n,input);if(!goal)return {ok:false,message:'请选择有效的战争目标与城市。'};
-    begin(s,n,true,goal);return {ok:true,message:'战争已经开始'};
+    const mode=['solo','alliance','free'].includes(input?.mode)?input.mode:'solo';
+    const participants={player:[],enemy:[]};
+    if(mode!=='solo'){
+      const relations=s.statecraft?.relations||{};
+      const linked=(a,b)=>Object.values(relations).some(r=>r.allianceUntil>s.elapsed&&((r.a===a&&r.b===b)||(r.a===b&&r.b===a)));
+      for(const ally of s.neighbors){if(ally.id===id||ally.truceUntil>s.elapsed||w.wars.some(war=>war.nationId===ally.id))continue;
+        const playerAlly=ally.militaryAlliance?.until>s.elapsed;
+        const enemyAlly=linked(id,ally.id);
+        if(playerAlly&&!enemyAlly)participants.player.push(ally.id);
+        else if(enemyAlly&&!playerAlly)participants.enemy.push(ally.id);
+        else if(mode==='free'&&!playerAlly&&!enemyAlly){
+          const playerRelation=ally.relation||0,enemyRelation=Object.values(relations).find(r=>(r.a===id&&r.b===ally.id)||(r.b===id&&r.a===ally.id))?.relation??45;
+          if(playerRelation>enemyRelation)participants.player.push(ally.id);
+          else if(enemyRelation>playerRelation)participants.enemy.push(ally.id);
+          else (hooks.random(s)<.5?participants.player:participants.enemy).push(ally.id);
+        }
+      }
+      if(mode==='alliance'&&!participants.player.length&&!participants.enemy.length)return {ok:false,message:'当前没有可加入战斗的盟友。'};
+    }
+    begin(s,n,true,goal,mode,participants);return {ok:true,message:mode==='solo'?'战争已经开始':`多方会战已经开始 · ${participants.player.length+1} 对 ${participants.enemy.length+1} 方`};
   }
   function end(s,war,terms,compensation){
     const w=initialize(s),n=s.neighbors.find(n=>n.id===war.nationId);
@@ -375,7 +431,14 @@
     for(const [k,v] of Object.entries(option.cost))s.resources[k]-=v;
     if(war.score>=25){const target=s.neighbors.find(n=>n.id===id);if(target)target.defeatedUntil=s.elapsed+35;}
     const n=s.neighbors.find(n=>n.id===id);end(s,war,option.name,option.amount);
-    if(offer==='objective')objective(s,n,war.goal,'player');
+    if(offer==='objective'){
+      if(war.goal.type==='territory'&&decisiveVictory(war)){
+        const result=root.CivilTerritory.acquireCities(s,n,n.cities.map(c=>c.id),'领土战争胜利，接收全境');
+        if(!result.ok)return result;
+        return {ok:true,message:'已吞并'+n.name+'，接收 '+result.cities.length+' 座城市'};
+      }
+      return objective(s,n,war.goal,'player');
+    }
     return {ok:true,message:option.amount?`收到粮食赔偿 ${+option.amount.toFixed(2)}，双方停战十二年`:'停战约定已生效'};
   }
   function buildingDamage(state, defender, attacker, chance, cityId) {
@@ -426,7 +489,10 @@
     owner.population=Math.max(0,population-actual);for(const c of cities)c.population*=owner.population/Math.max(1,population);return actual;
   }
   function setProductionLaw(s,law){if(!['militia','professional'].includes(law))return {ok:false,message:'无效军役法律'};initialize(s).productionLaw=law;return {ok:true,message:law==='militia'?'军民合役：士兵参与部分生产，战斗效率降低':'脱产军役：士兵专职服役'};}
-  function setMobilization(s,ratio){if(!Number.isFinite(ratio)||ratio<0||ratio>.1)return {ok:false,message:'比例需在 0–10% 之间'};const w=initialize(s);w.level=ratio?'custom':'none';w.ratio=ratio;return {ok:true,message:'动员目标已调整，兵员逐步集结'};}
+  function setMobilization(s,ratio){
+    if(!Number.isFinite(ratio)||ratio<0||ratio>.1)return {ok:false,message:'比例需在 0–10% 之间'};
+    return mobilize(s,ratio?'custom':'none',ratio);
+  }
   /* 全屏战场的参战配置：按实际兵员生成编组。
      骑士带领的部队预先编成小队。其余兵员在沙盘中自由编组。
      兵力过多时，一个战场个体代表若干人（menPerUnit），骑士始终一人一骑。 */
@@ -435,7 +501,7 @@
     const w=initialize(s),war=w.wars.find(x=>x.nationId===id),battle=war?.lastBattle;
     if(!war||!battle?.running)return null;
     const n=s.neighbors.find(x=>x.id===id);
-    const engaged=Math.max(0,Math.floor(battle.engaged||0)),enemyCount=Math.max(0,Math.floor(war.enemySoldiers||0));
+    const engaged=Math.max(0,Math.floor(battle.engaged||0)),enemyCount=Math.max(0,Math.floor((war.enemySoldiers||0)+(war.alliedForce||0)));
     const trained=w.units.slice(0,engaged),levy=Math.max(0,engaged-trained.length);
     const m=Math.max(1,Math.ceil((engaged+enemyCount)/FIELD_CAP));
     const knights=trained.filter(u=>u.type==='knight');
@@ -465,23 +531,24 @@
     const tech=n?.technology??110,adv=clamp((tech-80)/220,0,1),es=Math.max(0,Math.round(enemyCount/m));
     const mix=[['levy',.42-.3*adv],['infantry',.22],['spearman',.14+.08*adv],['archer',.14],['shield',.04+.08*adv],['axeman',.04*adv+.02],['heavy',.06*adv]];
     const mixTotal=mix.reduce((a,[,v])=>a+v,0),enemy=[];
+    let assignedShare=0,assignedMen=0;
     for(const [type,share] of mix){
-      let count=Math.round(es*share/mixTotal);
+      assignedShare+=share;
+      const next=Math.round(es*assignedShare/mixTotal);
+      let count=next-assignedMen;
+      assignedMen=next;
       while(count>0){const size=Math.min(count,60);enemy.push({type,count:size});count-=size;}
     }
     const enemyKnights=Math.min(enemy.length,Math.floor((n?.population||0)/2000));
-    for(let i=0;i<enemyKnights;i++)enemy[i].knight=true;
+    for(let i=0;i<enemyKnights;i++){
+      if(enemy[i].count>1){enemy[i].count--;enemy[i].knight=true;}
+    }
     /* 地形：守城或攻城打巷战，其余取交战地点的世界地形 */
     const home=s.settlements.find(c=>c.id===battle.targetCity)||s.settlements[0];
-    let terrain='plain';
-    if((!war.aggressor&&battle.engagedGarrison>0)||(war.aggressor&&war.goal?.type==='territory'))terrain='urban';
-    else if(home&&n&&root.CivilTerrain){
-      const p=root.CivilTerrain.sample((home.x+n.x)/2,(home.y+n.y)/2,s.seed,s.geographyVersion||1);
-      terrain=p.mountain||p.landform==='hill'||p.landform==='mountain'?'hill':p.forest?'forest':'plain';
-    }
+    const terrain=battleTerrain(s,war,battleForces(s,war));
     battle.field={menPerUnit:m,unitIds:trained.map(u=>u.id)};
     return {seed:((s.seed||1)*31+Math.floor((battle.time||0)*997))>>>0,title:(n?.name||'边境')+' · '+(war.aggressor?'进攻':'迎击'),
-      terrain,roster,enemy,menPerUnit:m,engaged,enemySoldiers:enemyCount};
+      terrain,defendingSide:war.aggressor?'enemy':'player',roster,enemy,menPerUnit:m,engaged,enemySoldiers:enemyCount};
   }
   function resolveObservedBattle(s,id,outcome){
     const w=initialize(s),war=w.wars.find(w=>w.nationId===id),battle=war?.lastBattle;
@@ -489,24 +556,36 @@
     let fallen;
     if(outcome&&battle.field){
       /* 全屏战场的结果：按兵种从参战名册中移除阵亡者 */
-      const m=battle.field.menPerUnit||1,ids=new Set(battle.field.unitIds||[]),dead=outcome.fallen?.[0]||{};
+    const m=battle.field.menPerUnit||1,ids=new Set(battle.field.unitIds||[]),dead=outcome.fallen?.[0]||{};
       fallen=new Set();
       for(const [type,count] of Object.entries(dead)){
         const toRemove=type==='knight'?count:Math.round(count*m);
         w.units.filter(u=>ids.has(u.id)&&u.type===type).slice(0,toRemove).forEach(u=>fallen.add(u.id));
       }
       battle.won=outcome.winner==='player';
-      battle.losses=Math.max(fallen.size,Math.min(battle.engaged,Math.round((outcome.losses?.[0]||0)*m)));
-      battle.enemyLosses=Math.min(war.enemySoldiers,Math.round((outcome.losses?.[1]||0)*m));
+      const totalPlayerLoss=Math.min(battle.engaged,Math.round((outcome.losses?.[0]||0)*m));
+      const playerRatio=(battle.ownEngaged??battle.engaged)/Math.max(1,battle.engaged);
+      battle.losses=Math.min(battle.ownEngaged||battle.engaged,Math.max(fallen.size,Math.round(totalPlayerLoss*playerRatio)));
+      battle.alliedLosses=Math.round(totalPlayerLoss*(1-playerRatio));
+      const enemyTotal=war.enemySoldiers+(war.alliedForce||0),totalEnemyLoss=Math.min(enemyTotal,Math.round((outcome.losses?.[1]||0)*m));
+      battle.enemyLosses=Math.round(totalEnemyLoss*war.enemySoldiers/Math.max(1,enemyTotal));
+      battle.enemyAlliedLosses=totalEnemyLoss-battle.enemyLosses;
       battle.frames=[];
     }
     const losses=casualties(s,battle.losses),enemyLosses=battle.enemyLosses,n=s.neighbors.find(n=>n.id===id),won=battle.won;
+    const civilian=won?civilianLoss(n,Math.min(n.population-war.enemySoldiers,n.population*.003),true):civilianLoss(s,s.population*.003,true);
+    war.civilianLosses=(war.civilianLosses||0)+(won?0:civilian);
+    war.enemyCivilianLosses=(war.enemyCivilianLosses||0)+(won?civilian:0);
+    for(const [ids,key] of [[war.participants?.player,'alliedLosses'],[war.participants?.enemy,'enemyAlliedLosses']]){
+      const group=(ids||[]).map(id=>s.neighbors.find(q=>q.id===id)).filter(Boolean),total=group.reduce((v,q)=>v+q.population,0),amount=battle[key]||0;
+      for(const ally of group){const lost=Math.min(ally.population,amount*ally.population/Math.max(1,total));ally.population-=lost;for(const city of ally.cities||[])city.population=ally.population*city.share;ally.military&&(ally.military.soldiers=Math.max(0,(ally.military.soldiers||0)-lost));}
+    }
     fallen||=new Set((battle.frames.at(-1)||[]).filter(u=>u.side==='player'&&u.men<=0).map(u=>u.id));
     w.units=w.units.filter(u=>!fallen.has(u.id)).slice(0,Math.floor(w.soldiers));
     let assigned=0,total=0;
     for(const entry of battle.defenders||[]){
       total+=entry.count;
-      const next=Math.floor(losses*total/Math.max(1,battle.engaged));
+      const next=Math.floor(losses*total/Math.max(1,battle.ownEngaged||battle.engaged));
       const remaining=(w.garrisons?.[entry.buildingId]||0)-(next-assigned);
       if(remaining>0)w.garrisons[entry.buildingId]=remaining;
       else if(w.garrisons)delete w.garrisons[entry.buildingId];
@@ -517,7 +596,7 @@
     war.score=clamp(war.score+(won?12:-12),-100,100);war.nextBattle=s.elapsed+2.5+hooks.random(s)*1.5;
     war.losses=(war.losses||0)+losses;war.enemyLosses=(war.enemyLosses||0)+enemyLosses;w.totals.losses+=losses;w.totals.enemyLosses+=enemyLosses;w.totals.battles++;
     const damage=buildingDamage(s,won?n:s,won?s:n,.4,battle.targetCity);
-    war.lastBattle={won,frames:battle.frames,losses,enemyLosses,damage,garrison:battle.engagedGarrison,time:s.elapsed,running:false};
+    war.lastBattle={won,terrain:battle.terrain,frames:battle.frames,losses,enemyLosses,damage,garrison:battle.engagedGarrison,time:s.elapsed,running:false};
     let message=won?'战斗获胜':'战斗失利';
     if(won){
       const trust=s.stability,fatigue=w.weariness;
@@ -528,7 +607,7 @@
       if(war.lastBattle.reward)message+=' · '+war.lastBattle.reward;
     }
     w.battle.paused=false;garrisonEntries(s);
-    if(war.score>=60||war.enemySoldiers<1){
+    if(decisiveVictory(war)||war.enemySoldiers<1){
       const options=offers(s,war);
       const choice=['objective','concession','ceasefire'].find(id=>options.some(o=>o.id===id&&o.accepted));
       const peace=negotiate(s,n.id,choice);
@@ -541,9 +620,10 @@
   function setBattlePaused(s,paused){initialize(s).battle.paused=!!paused;return {ok:true};}
   function battleStatus(s){const w=initialize(s),war=w.wars.find(w=>w.lastBattle?.running);return {active:!!war,warId:war?.nationId,paused:!!w.battle?.paused};}
   function prepareEngagement(s,war,forces){
+    war.alliedForce=(war.participants?.enemy||[]).reduce((sum,id)=>sum+Math.floor((s.neighbors.find(n=>n.id===id)?.population||0)*.045),0);
     const simulation=simulateBattle(s,war,forces);
     const won=hooks.random(s)<probability(s,war,forces);
-    war.lastBattle={running:true,frames:simulation.frames,losses:simulation.losses,enemyLosses:simulation.enemyLosses,won,engaged:forces.field+forces.local,engagedGarrison:forces.local,defenders:forces.defenders.map(({building,count})=>({buildingId:building.id,count})),targetCity:war.aggressor?war.goal?.cityId:forces.home?.id,time:s.elapsed};
+    war.lastBattle={running:true,frames:simulation.frames,losses:simulation.losses,alliedLosses:simulation.alliedLosses,enemyLosses:simulation.enemyLosses,enemyAlliedLosses:simulation.enemyAlliedLosses,won,engaged:forces.field+forces.local+(forces.allied||0),ownEngaged:forces.field+forces.local,engagedGarrison:forces.local,defenders:forces.defenders.map(({building,count})=>({buildingId:building.id,count})),targetCity:war.aggressor?war.goal?.cityId:forces.home?.id,time:s.elapsed,terrain:simulation.terrain};
     war.lastBattle.garrison=forces.local;
     s.warfare.battle={paused:true};
   }
@@ -572,8 +652,15 @@
     }
     w.supply=clamp(supplied,0,1);
     const goal=target(s),recruits=Math.max(0,goal-w.soldiers)*.3*dt*w.supply;
-    w.soldiers=clamp(w.soldiers+recruits,0,Math.min(goal,s.population));
-    if(supplied<.5)w.soldiers=Math.max(0,w.soldiers-w.soldiers*.1*dt);
+    // Keep partial recruitment and shortages out of the active headcount.
+    const progress=(w.recruitProgress||0)+recruits;
+    w.soldiers=Math.min(goal,Math.floor(s.population),w.soldiers+Math.floor(progress));
+    w.recruitProgress=w.soldiers>=goal?0:progress%1;
+    if(supplied<.5){
+      const loss=(w.attritionProgress||0)+w.soldiers*.1*dt;
+      w.soldiers=Math.max(0,w.soldiers-Math.floor(loss));
+      w.attritionProgress=w.soldiers?loss%1:0;
+    }
     w.units.length=Math.min(w.units.length,Math.floor(w.soldiers));
     garrisonEntries(s);
     w.weariness=clamp(w.weariness+(active?.7+(1-supplied)*2:-1.2)*dt,0,100);

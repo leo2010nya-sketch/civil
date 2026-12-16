@@ -1,6 +1,0 @@
-<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#0b1a14}canvas{display:block;width:1400px;height:620px;margin:4px 0}</style>
-<canvas id="a"></canvas><canvas id="b"></canvas><canvas id="c"></canvas>
-<script src="terrain.js?v=14"></script><script src="society.js?v=14"></script><script src="warfare.js?v=14"></script><script src="logistics.js?v=14"></script><script src="minerals.js?v=14"></script><script src="economy.js?v=14"></script><script src="politics.js?v=14"></script><script src="territory.js?v=14"></script><script src="nations.js?v=14"></script><script src="statecraft.js?v=14"></script><script src="engine.js?v=14"></script><script src="world.js?v=14"></script>
-<script>
-for(const [id,x,z] of [['a',1700,1.3],['b',1800,.75],['c',2048,.3]]){const w=new CivilWorld(document.getElementById(id));w.observer?.disconnect();const s=CivilEngine.create(48271);s.explored=[{x:2048,y:2048,radius:2600}];w.setState(s);w._view={x,y:2048,zoom:z};w.target={...w._view};w.dirty=true;w.render(5000);}
-</script>

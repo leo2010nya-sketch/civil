@@ -300,7 +300,7 @@ function mount(options){
       toast('先把编组拖入沙盘，或点击阵型一键布阵');
       return;
     }
-    state.battle=B.createBattle({seed:seed+3,player,enemy,field:state.dep.field,obstacles:state.terrain.obstacles});
+    state.battle=B.createBattle({seed:seed+3,player,enemy,field:state.dep.field,obstacles:state.terrain.obstacles,terrainKind:state.kind,defendingSide:options.defendingSide});
     state.mode='battle';
     state.paused=false;state.speed=1;state.acc=0;state.resultShown=false;
     state.particles.length=0;state.arrows.length=0;state.slashes.length=0;
@@ -361,7 +361,7 @@ function mount(options){
   }
   function restart(){
     const player=B.groups(state.dep,0),enemy=B.groups(state.dep,1);
-    state.battle=B.createBattle({seed:seed+3,player,enemy,field:state.dep.field,obstacles:state.terrain.obstacles});
+    state.battle=B.createBattle({seed:seed+3,player,enemy,field:state.dep.field,obstacles:state.terrain.obstacles,terrainKind:state.kind,defendingSide:options.defendingSide});
     state.resultShown=false;state.paused=false;state.speed=1;state.acc=0;
     state.particles.length=0;state.arrows.length=0;state.slashes.length=0;
     result.classList.add('hidden');

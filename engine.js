@@ -10,6 +10,13 @@
   const cleanNumber = (n, fallback = 0) => Number.isFinite(Number(n)) ? Number(n) : fallback;
   // Shared annual demographic limits for every nation; migration is included.
   const POPULATION_LIMITS = Object.freeze({naturalAnnual: .008, totalAnnual: .012});
+  function migrationGuidance(state, housing = regionalHousing(state)) {
+    const target = state.settlements.find(city => city.id === state.migrationTarget);
+    const rate = facilityLevel(state,'hostel') > 0 ? .3 : .1;
+    const room = target ? Math.max(0, housing[target.id] - target.population) : 0;
+    return {target, rate, room};
+  }
+
   function populationChange(population, housing, satisfaction, foodFactor, dt, migration = 0, pace = 1) {
     const housingFactor = clamp((housing-population)/Math.max(8,population),-.08,.35);
     const natural = Math.min(POPULATION_LIMITS.naturalAnnual, (.012+housingFactor*.035)*foodFactor*satisfaction*pace);
@@ -107,16 +114,18 @@
       return x>=bounds.left&&x<=bounds.right&&y>=bounds.top&&y<=bounds.bottom;
     });
   }
+  // Fields use visible pixels only, excluding transparent atlas padding.
   // Exact rendered image bounds [left, top, right, bottom] at size=1 for every building sprite.
   const SPRITE_BOUNDS = {
-    fire:[-16,-15,16,15], hut:[-24,-37,24,10], farm:[-28,-20,38,37], horsefarm:[-29,-28,30,22], lumber:[-13,-14,26,17],
+    stonehouse:[-26,-35,26,17],gothicchurch:[-33,-66,33,18],belfry:[-18,-60,18,16],
+    fire:[-16,-15,16,15], hut:[-24,-37,24,10], farm:[-26.5,-19,26.5,19], horsefarm:[-29,-28,30,22], lumber:[-13,-14,26,17],
     well:[-9,-12,14,12], granary:[-18,-18,28,20], path:[-27,-9,28,10], workshop:[-27,-40,27,11],
     council:[-24,-19,24,20], quarry:[-31,-22,42,30], bridge:[-27,-14,27,14], market:[-37,-27,37,26],
     school:[-18,-18,24,20], forge:[-32,-52,34,17], library:[-18,-18,24,20], factory:[-41,-69,42,16],
     hospital:[-27,-17,40,30], power:[-27,-18,40,30], research:[-27,-17,40,30], palisade:[-41,-44,44,36],
     watchtower:[-15,-38,20,16], wall:[-57,-57,58,43], windmill:[-34,-55,34,17], watermill:[-34,-48,37,13],
     warehouse:[-26,-19,34,25], townhouse:[-24,-31,32,26], apartment:[-24,-39,31,21], clinic:[-23,-18,27,22],
-    academy:[-31,-28,35,28], estate:[-66,-47,75,61], machineworks:[-35,-64,36,13], publicschool:[-31,-36,35,28],
+    academy:[-31,-28,35,28], estate:[-62,-40,62,47], machineworks:[-35,-64,36,13], publicschool:[-31,-36,35,28],
     railstation:[-46,-27,48,29], steamplant:[-38,-65,40,15], shrine:[-19,-18,20,18], temple:[-45,-52,45,52],
     plaza:[-29,-18,29,24], theater:[-33,-31,35,27], printing:[-22,-19,31,25], museum:[-35,-28,44,29],
     manor:[-42,-28,43,36], castle:[-41,-69,51,38], guildhall:[-26,-30,34,27], inn:[-30,-22,27,24],
@@ -402,7 +411,7 @@
       else {const city=owner.cities.find(c=>c.assets===list);if(city)city.assetVersion=(city.assetVersion||0)+1;}
     }
   }
-  const craftProducts={workshop:['陶器','木制农具'],forge:['铁犁','金属刃具'],bronzesmith:['青铜器','铜制工具'],toolworks:['标准工具','精密零件'],weaving:['织物','帆布'],watermill:['磨粉','锯材'],windmill:['磨粉'],printing:['书籍','印刷文书'],machineworks:['机床','机械部件'],factory:['量产机械','工业制品'],research:['先进材料','精密仪器']};
+  const craftProducts={workshop:['木石工具'],forge:['铁犁','铁质工具'],bronzesmith:['青铜器','铜制工具'],toolworks:['标准工具','精密零件'],weaving:['织物','帆布'],watermill:['磨粉'],windmill:['磨粉'],printing:['书籍','印刷文书'],machineworks:['机床','机械部件'],factory:['量产机械','工业制品'],research:['先进材料','精密仪器']};
   function technologySummary(owner) {
     const assets=owner.buildings||(owner.cities||[]).flatMap(c=>c.assets||[]),knowledge=Math.max(0,owner.knowledge??owner.technology??0),types=new Set(assets.filter(b=>b.status==='complete').map(b=>b.type));
     const crafts=Object.entries(craftProducts).filter(([id])=>types.has(id)).map(([id,products])=>({id,products}));
@@ -418,7 +427,8 @@
       for(const type of d.requiredBuildings||[])requirements.push({name:getDefinition(type)?.name||type,current:count(state,type),target:1});
       if(d.requiredIndustry)requirements.push({name:'工业化',current:isIndustrialized(state)?1:0,target:1});
       if(d.requiresCurrency||d.cost?.treasury)requirements.push({name:'货币制度',current:hasCurrency(state)?1:0,target:1});
-      return {id,target,name:d.name,requirements,ready:requirements.every(r=>r.current>=r.target)};};
+      requirements.push({name:'灵感',current:inspiration(state,d).progress,target:100});
+      return {id,target,name:d.name,requirements,ready:available(state,d).ok};};
     const society=!count(state,'council')?next('society',['council']):currencyShare(state)<.9?{id:'society',target:'currency',name:'货币制度',requirements:state.currency?.adopted?[{name:'货币普及',current:Math.round(currencyShare(state)*1000)/10,target:90}]:[{name:'城市形成',current:state.cityFounded||state.population>=180&&state.knowledge>=35&&count(state,'council')?1:0,target:1}],ready:canIntroduceCurrency(state).ok}:next('society',['taxoffice','publicschool']);
     return {technology:technologySummary(state),lanes:[next('production',['workshop','forge','machineworks','factory']),next('knowledge',['school','library','academy','research']),society]};
   }
@@ -500,22 +510,22 @@
   const buildingDefinitions = [
     { id: 'hut', name: '茅草屋', icon: 'house', desc: '为七位村民提供住所。房屋会真实出现在聚落里。', cost: { wood: 18, stone: 2 }, years: 1.2, requiredPopulation: 0, housing: 7, footprint: 17, small: true },
     { id: 'farm', name: '开垦农田', icon: 'sprout', desc: '开辟一片耕地，持续增加粮食供给。', cost: { wood: 22, stone: 4 }, years: 1.8, requiredPopulation: 0, foodRate: 9, footprint: 35, small: true },
-    { id: 'horsefarm', name: '马场', icon: 'sprout', category: 'production', desc: '每年培育 0.5 匹马，供骑兵和骑士招募使用。', cost: { wood: 105, stone: 35, food: 60 }, years: 5, requiredPopulation: 180, requiredKnowledge: 25, requiredBuildings: ['farm'], footprint: 40, small: false },
+    { id: 'horsefarm', name: '马场', icon: 'sprout', category: 'production', desc: '每年培育 1 匹马，供骑兵和骑士招募使用。', cost: { wood: 105, stone: 35, food: 60 }, years: 5, requiredPopulation: 180, requiredKnowledge: 25, requiredBuildings: ['farm'], footprint: 40, small: false },
     { id: 'lumber', name: '伐木营地', icon: 'tree', desc: '沿林缘组织伐木，为聚落持续提供木材。', cost: { food: 12, wood: 18 }, years: 1.5, requiredPopulation: 0, woodRate: 8, footprint: 23, small: true },
     { id: 'well', name: '水井', icon: 'water', desc: '提供稳定的饮水，改善聚落生活与人口承载。', cost: { wood: 18, stone: 22 }, years: 2, requiredPopulation: 0, housing: 4, stability: 3, footprint: 13, small: true },
-    { id: 'granary', name: '公共粮仓', icon: 'grain', desc: '集中存储粮食，提高粮食安全与稳定性。', cost: { wood: 55, stone: 24 }, years: 5, requiredPopulation: 0, foodRate: 3, stability: 4, footprint: 24, small: false },
+    { id: 'granary', name: '公共粮仓', icon: 'grain', desc: '集中存储粮食，提高粮食安全与稳定性。', cost: { wood: 55, stone: 24 }, years: 5, requiredPopulation: 0, stability: 4, footprint: 24, small: false },
     { id: 'path', name: '村落道路', icon: 'road', desc: '联结屋舍和公共建筑，促进物资与政策流动。', cost: { wood: 10, stone: 12 }, years: 1, requiredPopulation: 0, productivity: 2, footprint: 12, small: true },
-    { id: 'workshop', name: '手工作坊', icon: 'hammer', desc: '制作更耐用的工具，并开始积累生产知识。', cost: { food: 15, wood: 48, stone: 18 }, years: 4, requiredPopulation: 42, stoneRate: 3, knowledgeRate: 0.9, footprint: 23, small: false },
+    { id: 'workshop', name: '手工作坊', icon: 'hammer', desc: '制作更耐用的工具，并开始积累生产知识。', cost: { food: 15, wood: 48, stone: 18 }, years: 4, requiredPopulation: 42, input:{wood:1,stone:1}, output:{tools:1}, material:"stone", knowledgeRate: 0.9, footprint: 23, small: false },
     { id: 'council', name: '议事屋', icon: 'council', desc: '建立正式公共议程，解锁预算与更完整的制度改革。', cost: { food: 25, wood: 72, stone: 35 }, years: 7, requiredPopulation: 50, admin: 12, knowledgeRate: 0.5, footprint: 30, small: false },
     { id: 'quarry', name: '采石场', icon: 'stone', desc: '组织石材开采，为大型公共工程提供材料。', cost: { food: 22, wood: 45 }, years: 4, requiredPopulation: 45, stoneRate: 7, footprint: 30, small: false },
     { id: 'bridge', name: '河上木桥', icon: 'bridge', desc: '连接两岸，改善贸易与远处地区的政策传导。', cost: { food: 32, wood: 110, stone: 35 }, years: 9, requiredPopulation: 65, productivity: 5, admin: 6, footprint: 35, small: false },
     { id: 'market', name: '河畔集市', icon: 'market', desc: '让地区交换形成稳定网络，带来公共收入。', cost: { food: 35, wood: 90, stone: 38 }, years: 8, requiredPopulation: 85, treasuryRate: 4, productivity: 4, footprint: 31, small: false },
     { id: 'school', name: '学习屋', icon: 'book', desc: '把口述经验变成共同知识，逐渐打开新的制度与技术。', cost: { food: 35, wood: 95, stone: 42 }, years: 8, requiredPopulation: 100, knowledgeRate: 2, footprint: 26, small: false },
-    { id: 'forge', name: '金属工坊', icon: 'forge', desc: '开展金属加工，提升生产效率和工程能力。', cost: { food: 80, wood: 180, stone: 150, treasury: 40 }, years: 14, requiredPopulation: 180, requiredKnowledge: 25, stoneRate: 10, woodRate: 8, productivity: 8, footprint: 31, small: false },
+    { id: 'forge', name: '金属工坊', icon: 'forge', desc: '消耗铁料和木材制作铁质工具，提升生产效率和工程能力。', cost: { food: 80, wood: 180, stone: 150, treasury: 40 }, years: 14, requiredPopulation: 180, requiredKnowledge: 25, input:{iron:2,wood:1}, output:{tools:1}, material:"iron", productivity: 8, footprint: 31, small: false },
     { id: 'library', name: '公共书库', icon: 'book', desc: '集中知识、计量与地区记录，推动早期国家形成。', cost: { food: 70, wood: 190, stone: 160, treasury: 65 }, years: 14, requiredPopulation: 240, requiredKnowledge: 40, knowledgeRate: 5, admin: 10, footprint: 32, small: false },
-    { id: 'factory', name: '工业工场', icon: 'factory', desc: '以机械化生产完成生产方式的跃迁。', cost: { wood: 310, stone: 360, treasury: 240 }, years: 22, requiredPopulation: 400, requiredKnowledge: 100, woodRate: 25, stoneRate: 23, treasuryRate: 12, productivity: 15, footprint: 44, small: false },
+    { id: 'factory', name: '工业工场', icon: 'factory', desc: '以机械化生产完成生产方式的跃迁。', cost: { wood: 310, stone: 360, treasury: 240 }, years: 22, requiredPopulation: 400, requiredKnowledge: 100, input:{iron:5,coal:2}, output:{tools:6}, material:"iron", productivity: 15, footprint: 44, small: false },
     { id: 'hospital', name: '公共医院', icon: 'health', desc: '建立公共卫生体系，提高人口承载与生活稳定。', cost: { wood: 290, stone: 330, treasury: 250 }, years: 20, requiredPopulation: 500, requiredKnowledge: 140, housing: 80, stability: 10, footprint: 38, small: false },
-    { id: 'power', name: '清洁能源站', icon: 'power', desc: '为现代聚落与产业提供可靠能源。', cost: { wood: 300, stone: 550, treasury: 650 }, years: 27, requiredPopulation: 700, requiredKnowledge: 210, productivity: 22, treasuryRate: 16, footprint: 45, small: false },
+    { id: 'power', name: '清洁能源站', icon: 'power', desc: '为现代聚落与产业提供可靠能源。', cost: { wood: 300, stone: 550, treasury: 650 }, years: 27, requiredPopulation: 700, requiredKnowledge: 210, productivity: 22, footprint: 45, small: false },
     { id: 'research', name: '未来研究中心', icon: 'research', desc: '将知识与自动化用于下一次文明转型。', cost: { wood: 450, stone: 750, treasury: 1100 }, years: 30, requiredPopulation: 1000, requiredKnowledge: 320, knowledgeRate: 14, productivity: 30, footprint: 46, small: false }
   ];
 
@@ -524,17 +534,20 @@
     {id:'watchtower',name:'瞭望塔',icon:'watchtower',category:'defense',desc:'值守人员提前发现来犯者，减轻物资损失。',cost:{wood:48,stone:18,food:12},years:3,requiredPopulation:50,requiredKnowledge:3,requiredBuildings:['workshop'],defense:10,admin:2,footprint:17,small:true},
     {id:'wall',name:'石砌城墙',icon:'wall',category:'defense',desc:'沿规划线路逐段建造。每段最多拦下五次针对墙后建筑的打击。',cost:{wood:95,stone:220,food:35},years:10,requiredCityPopulation:180,requiredKnowledge:20,requiredBuildings:['council','quarry'],defense:25,footprint:55,small:false},
     {id:'windmill',name:'风车',icon:'windmill',category:'production',desc:'利用风力磨粮，减少加工损耗；需要已有农田供粮。',cost:{wood:95,stone:48},years:5,requiredPopulation:120,requiredKnowledge:15,requiredBuildings:['workshop','granary'],foodEfficiency:.12,productivity:3,footprint:28,small:false},
-    {id:'watermill',name:'水磨坊',icon:'watermill',category:'production',desc:'靠近河流建设，以水力磨粮并加工木石。',cost:{wood:130,stone:80},years:7,requiredCityPopulation:240,requiredKnowledge:30,requiredBuildings:['workshop','bridge'],location:'river',foodEfficiency:.15,woodRate:4,stoneRate:2,productivity:5,footprint:32,small:false},
+    {id:'watermill',name:'水磨坊',icon:'watermill',category:'production',desc:'靠近河流建设，以水力磨粮，减少加工损耗。',cost:{wood:130,stone:80},years:7,requiredCityPopulation:240,requiredKnowledge:30,requiredBuildings:['workshop','bridge'],location:'river',foodEfficiency:.15,productivity:5,footprint:32,small:false},
     {id:'warehouse',name:'物资仓库',icon:'warehouse',category:'production',desc:'集中调配工地材料，提高公共工程施工效率。',cost:{wood:110,stone:65},years:5,requiredCityPopulation:180,requiredKnowledge:25,requiredBuildings:['market'],constructionBonus:.08,admin:3,footprint:32,small:false},
-    {id:'townhouse',name:'城镇民居',icon:'townhouse',category:'housing',desc:'多层屋舍组成的住区，可供七十位居民生活。',cost:{wood:100,stone:80},years:4,requiredCityPopulation:180,requiredKnowledge:35,requiredBuildings:['council','market'],housing:70,footprint:25,small:true},
+    {id:'stonehouse',name:'石质房屋',icon:'house',category:'housing',desc:'厚石墙与陡坡瓦顶围合成紧凑的街坊，可容纳 480 人。',cost:{wood:85,stone:125},years:5,requiredCityPopulation:600,requiredKnowledge:60,requiredBuildings:['workshop','market'],housing:480,footprint:30},
+    {id:'gothicchurch',name:'哥特教堂',icon:'temple',category:'civic',desc:'双尖塔间的玫瑰窗照亮讲坛，教堂兼作学校和公共集会场所。',cost:{wood:155,stone:280,food:40},years:13,requiredCityPopulation:600,requiredKnowledge:60,requiredBuildings:['shrine','school'],stability:4,knowledgeRate:2,footprint:40},
+    {id:'belfry',name:'市镇钟楼',icon:'council',category:'civic',desc:'钟声召集市民议事，统一集市与工坊的作息。',cost:{wood:105,stone:140},years:7,requiredCityPopulation:600,requiredKnowledge:60,requiredBuildings:['market','council'],admin:6,stability:1,footprint:24},
+    {id:'townhouse',name:'城镇民居',icon:'townhouse',category:'housing',desc:'多层屋舍组成的住区，可供四百位居民生活。',cost:{wood:100,stone:80},years:4,requiredCityPopulation:180,requiredKnowledge:35,requiredBuildings:['council','market'],housing:400,footprint:25,small:true},
     {id:'apartment',name:'集合住宅',icon:'apartment',category:'housing',desc:'密集住宅街区，容纳三百五十位居民。',cost:{wood:220,stone:300,treasury:90},years:7,requiredCityPopulation:1500,requiredKnowledge:80,requiredBuildings:['warehouse','academy'],housing:350,footprint:34,small:false},
     {id:'clinic',name:'医馆',icon:'clinic',category:'civic',desc:'集中治疗与照护经验，改善公共生活。',cost:{food:35,wood:75,stone:60},years:5,requiredCityPopulation:180,requiredKnowledge:30,requiredBuildings:['school'],stability:5,knowledgeRate:.6,footprint:26,small:false},
     {id:'academy',name:'书院',icon:'academy',category:'civic',desc:'组织专门学问与技艺研究，培养专业人才。',cost:{wood:150,stone:130,treasury:55},years:9,requiredCityPopulation:600,requiredKnowledge:60,requiredBuildings:['library'],knowledgeRate:5,admin:4,footprint:32,small:false},
     {id:'estate',name:'农庄',icon:'estate',category:'production',desc:'连片耕地、谷仓和磨粮设施共同供养扩大的城市。',cost:{food:50,wood:180,stone:65},years:7,requiredCityPopulation:600,requiredKnowledge:55,requiredBuildings:['granary','windmill'],foodRate:220,footprint:68,small:false},
-    {id:'machineworks',name:'机械作坊',icon:'machineworks',category:'production',desc:'把金属工艺与水力机械结合，为大规模生产准备设备。',cost:{wood:240,stone:220,treasury:120},years:12,requiredCityPopulation:3000,requiredKnowledge:110,requiredBuildings:['forge','watermill'],woodRate:18,stoneRate:14,productivity:10,footprint:38,small:false},
+    {id:'machineworks',name:'机械作坊',icon:'machineworks',category:'production',desc:'把金属工艺与水力机械结合，为大规模生产准备设备。',cost:{wood:240,stone:220,treasury:120},years:12,requiredCityPopulation:3000,requiredKnowledge:110,requiredBuildings:['forge','watermill'],input:{iron:3,wood:1},output:{tools:3},material:"iron",productivity:10,footprint:38,small:false},
     {id:'publicschool',name:'公立学校',icon:'publicschool',category:'civic',desc:'工业化之后建立的公共学校，提供大规模教育的设施基础。',cost:{wood:260,stone:290,treasury:180},years:10,requiredCityPopulation:10000,requiredKnowledge:190,requiredIndustry:true,requiredBuildings:['school','council'],knowledgeRate:12,admin:5,footprint:37,small:false},
     {id:'railstation',name:'铁路货站',icon:'railstation',category:'production',desc:'联接大批物资运输与工业生产，改善工程和治理效率。',cost:{wood:420,stone:500,treasury:360},years:16,requiredCityPopulation:12000,requiredKnowledge:230,requiredIndustry:true,requiredBuildings:['factory','machineworks'],constructionBonus:.16,productivity:14,admin:10,footprint:45,small:false},
-    {id:'steamplant',name:'蒸汽动力站',icon:'steamplant',category:'production',desc:'向工业设备供应集中动力，提高生产能力。',cost:{wood:380,stone:450,treasury:300},years:15,requiredCityPopulation:10000,requiredKnowledge:210,requiredIndustry:true,requiredBuildings:['factory'],woodRate:28,stoneRate:24,productivity:18,footprint:40,small:false}
+    {id:'steamplant',name:'蒸汽动力站',icon:'steamplant',category:'production',desc:'向工业设备供应集中动力，提高生产能力。',cost:{wood:380,stone:450,treasury:300},years:15,requiredCityPopulation:10000,requiredKnowledge:210,requiredIndustry:true,requiredBuildings:['factory'],productivity:18,footprint:40,small:false}
   );
   buildingDefinitions.push(
     {id:'shrine',name:'祭祀场',icon:'shrine',category:'civic',desc:'地方仪式与口述传承的共同场所。',cost:{wood:22,stone:16,food:8},years:2,stability:1,knowledgeRate:.12,footprint:22,small:true},
@@ -545,25 +558,59 @@
     {id:'museum',name:'博物馆',icon:'museum',category:'civic',desc:'保存各地区的历史遗产与公共记忆。',cost:{wood:280,stone:420,treasury:230},years:14,requiredCityPopulation:12000,requiredKnowledge:250,requiredIndustry:true,requiredBuildings:['library','publicschool'],knowledgeRate:5,stability:4,footprint:43,small:false},
     {id:'manor',name:'贵族庄园',icon:'manor',category:'production',desc:'土地贵族组织庄园生产，维持其地方权力。',cost:{wood:180,stone:130,food:60},years:9,requiredCityPopulation:600,requiredKnowledge:55,requiredBuildings:['granary','council'],foodRate:100,housing:35,footprint:48,small:false},
     {id:'castle',name:'城堡',icon:'castle',category:'defense',desc:'常备守卫与储备设施保护城市，增强地方贵族影响。',cost:{wood:240,stone:600,food:100},years:18,requiredCityPopulation:3000,requiredKnowledge:100,requiredBuildings:['wall','manor'],defense:35,admin:6,footprint:60,small:false},
-    {id:'guildhall',name:'行会会馆',icon:'guildhall',category:'production',desc:'协调专业手艺与物资供应。',cost:{wood:140,stone:110,food:30},years:7,requiredCityPopulation:600,requiredKnowledge:70,requiredBuildings:['market','workshop'],woodRate:7,stoneRate:5,knowledgeRate:1,productivity:5,footprint:32,small:false},
+    {id:'guildhall',name:'行会会馆',icon:'guildhall',category:'production',desc:'协调专业手艺与物资供应。',cost:{wood:140,stone:110,food:30},years:7,requiredCityPopulation:600,requiredKnowledge:70,requiredBuildings:['market','workshop'],knowledgeRate:1,productivity:5,footprint:32,small:false},
     {id:'inn',name:'驿馆',icon:'inn',category:'civic',desc:'提供旅人食宿与使节联络，促进流动和治理。',cost:{wood:90,stone:60},years:4,requiredCityPopulation:180,requiredKnowledge:25,requiredBuildings:['market','path'],admin:4,migration:.2,footprint:27,small:true},
     {id:'harbor',name:'河港',icon:'harbor',category:'production',desc:'邻水装卸物资，提高运输和施工调配能力。',cost:{wood:210,stone:170},years:10,requiredCityPopulation:600,requiredKnowledge:65,requiredBuildings:['warehouse','bridge'],location:'river',constructionBonus:.08,productivity:7,footprint:46,small:false},
-    {id:'fair',name:'集散市场',icon:'fair',category:'production',desc:'集中地区交换，形成国内贸易税的流通基础。',cost:{wood:150,stone:120,food:30},years:8,requiredCityPopulation:1500,requiredKnowledge:85,requiredBuildings:['market','warehouse'],woodRate:5,stoneRate:4,treasuryRate:5,productivity:7,footprint:40,small:false},
+    {id:'fair',name:'集散市场',icon:'fair',category:'production',desc:'集中地区交换，形成国内贸易税的流通基础。',cost:{wood:150,stone:120,food:30},years:8,requiredCityPopulation:1500,requiredKnowledge:85,requiredBuildings:['market','warehouse'],treasuryRate:5,productivity:7,footprint:40,small:false},
     {id:'aqueduct',name:'供水设施',icon:'aqueduct',category:'civic',desc:'紧贴河岸建设，从河道向城区稳定引水，提高城市承载。',cost:{wood:160,stone:340,food:45},years:12,requiredCityPopulation:3000,requiredKnowledge:115,requiredBuildings:['well','quarry'],location:'river',housing:300,stability:3,footprint:40,small:false},
     {id:'sewer',name:'排污设施',icon:'sewer',category:'civic',desc:'紧贴河岸建设，工业城市的排污管网接入河道并改善公共卫生。',cost:{wood:190,stone:390,treasury:130},years:11,requiredCityPopulation:10000,requiredKnowledge:210,requiredIndustry:true,requiredBuildings:['aqueduct'],location:'river',housing:400,stability:6,footprint:32,small:false},
     {id:'tram',name:'公共电车站',icon:'tram',category:'production',desc:'联接住宅和工场，改善城市通勤及治理。',cost:{wood:280,stone:360,treasury:300},years:12,requiredCityPopulation:15000,requiredKnowledge:270,requiredIndustry:true,requiredBuildings:['railstation','steamplant'],productivity:16,admin:12,footprint:38,small:false},
     {id:'taxoffice',name:'税务署',icon:'taxoffice',category:'civic',desc:'记录土地、人口与流通税基，工业化后可组织增值税征收。',cost:{wood:130,stone:160,treasury:65},years:7,requiredCityPopulation:3000,requiredKnowledge:130,requiredBuildings:['council','market'],admin:10,footprint:31,small:false},
-    {id:'brickhouse',name:'砖砌住宅',icon:'brickhouse',category:'housing',desc:'工业城市的成片砖砌住宅，供四百人居住。',cost:{wood:180,stone:340,treasury:110},years:6,requiredCityPopulation:10000,requiredKnowledge:180,requiredIndustry:true,requiredBuildings:['warehouse'],housing:400,footprint:36,small:false},
+    {id:'brickhouse',name:'砖砌住宅',icon:'brickhouse',category:'housing',desc:'工业城市的成片砖砌住宅，供七十人居住。',cost:{wood:180,stone:340,treasury:110},years:6,requiredCityPopulation:10000,requiredKnowledge:180,requiredIndustry:true,requiredBuildings:['warehouse'],housing:70,footprint:36,small:false},
     {id:'barracks',name:'兵营',icon:'barracks',category:'defense',desc:'集中训练与储备军需，提高常备动员的供给能力。',cost:{wood:130,stone:110,food:50},years:6,requiredCityPopulation:600,requiredKnowledge:60,requiredBuildings:['council','forge'],defense:8,footprint:36,small:false}
   );
   buildingDefinitions.push(
-    {id:'mint',name:'铸币所',icon:'mint',category:'production',desc:'检验与铸造统一货币，减少结算和行政成本。',cost:{wood:160,stone:180,treasury:75},years:8,requiredCityPopulation:600,requiredKnowledge:75,requiredBuildings:['forge','market'],admin:5,treasuryRate:3,footprint:30,small:false},
+    {id:'mint',name:'铸币所',icon:'mint',category:'production',desc:'检验与铸造统一货币，减少结算和行政成本。',cost:{wood:160,stone:180,treasury:75},years:8,requiredCityPopulation:600,requiredKnowledge:75,requiredBuildings:['forge','market'],admin:5,footprint:30,small:false},
     {id:'bank',name:'银行',icon:'bank',category:'civic',desc:'办理存储与支付结算，提高工程资金调配效率；收入为服务费用，不凭空增加本金。',cost:{wood:220,stone:280,treasury:160},years:11,requiredCityPopulation:3000,requiredKnowledge:125,requiredBuildings:['warehouse','guildhall'],treasuryRate:5,constructionBonus:.08,admin:4,footprint:39,small:false},
-    {id:'exchange',name:'商贸交易所',icon:'exchange',category:'production',desc:'集中商品报价与交易结算，改善物资流通。',cost:{wood:210,stone:220,treasury:120},years:10,requiredCityPopulation:3000,requiredKnowledge:150,requiredBuildings:['fair','bank'],woodRate:6,stoneRate:5,treasuryRate:4,productivity:7,footprint:38,small:false},
+    {id:'exchange',name:'商贸交易所',icon:'exchange',category:'production',desc:'集中商品报价与交易结算，改善物资流通。',cost:{wood:210,stone:220,treasury:120},years:10,requiredCityPopulation:3000,requiredKnowledge:150,requiredBuildings:['fair','bank'],treasuryRate:4,productivity:7,footprint:38,small:false},
     {id:'postoffice',name:'邮驿局',icon:'postoffice',category:'civic',desc:'组织跨城文书与邮件，缩短政策传达的时间。',cost:{wood:140,stone:100,food:30},years:6,requiredCityPopulation:600,requiredKnowledge:70,requiredBuildings:['council','path'],admin:8,knowledgeRate:.8,footprint:27,small:false}
   );
   buildingDefinitions.push(...(root.CivilLogistics?.buildings||[]));
   buildingDefinitions.push({id:'adobe',name:'夯土民居',icon:'house',category:'housing',desc:'用黏土与少量木材建成的早期住宅，提供十二人的住房。',cost:{clay:24,wood:12,stone:2},years:2,requiredBuildings:['claypit'],housing:12,footprint:22,small:true});
+  // Optional facilities use the same construction and inspiration rules as the main tree.
+  const specialties = [
+    ['seedbank','留种圃','sprout',['farm','well'],0,{food:35,wood:38,stone:12},3,'农田与农庄的地形产量下限提高至 75%，二级为 100%。'],
+    ['relief','赈济粥棚','grain',['seedbank','granary'],12,{food:48,wood:75,stone:36},6,'存粮不足半年时，每级让居民口粮消耗降低 8%。'],
+    ['forestry','护林站','tree',['lumber'],0,{wood:42,food:18},3,'每级让伐木营地取得同量木材时少消耗 15% 林木。'],
+    ['sawmill','锯木厂','hammer',['forestry','workshop'],18,{wood:95,stone:65},7,'每级让新建工程节省 8% 木材。'],
+    ['brickkiln','砖瓦窑','clay',['claypit'],0,{wood:35,clay:30},4,'每级让新建住宅节省 20% 石材。'],
+    ['survey','测绘所','road',['brickkiln','workshop'],28,{wood:85,stone:70,clay:40},8,'每级抵消一半复杂地形带来的额外造价与工期。'],
+    ['scriptorium','抄写院','book',['school'],15,{wood:85,stone:45},6,'每级使前 4 级学习屋的基础知识产出提高 25%。'],
+    ['observatory','观星台','book',['scriptorium','library'],65,{wood:150,stone:180,treasury:55},12,'每级让所有建筑每年获得灵感的概率提高 10 个百分点。'],
+    ['apprentice','学徒工坊','hammer',['workshop','school'],20,{wood:90,stone:60,food:32},7,'每级让生产类建筑每次获得的灵感额外增加 5 点。'],
+    ['patent','发明局','council',['apprentice','library'],90,{wood:170,stone:170,treasury:90},13,'每级让每种已建成的工艺物品生产设施提供 2% 知识加成，同种只计一次。'],
+    ['hostel','移民客舍','house',['market'],12,{wood:85,stone:38,food:35},6,'存粮够一年且有至少 4 人空房时，每级每年吸引最多 1.5 人迁入。建成后，定向引导比例从 10% 提高到 30%。'],
+    ['expo','万国展馆','market',[],0,{wood:24000,stone:22000,treasury:14000},16,'探索全图、实力第一并消耗唯一的文明之星，建成即通关。每级从前 5 条畅通的对外商路各获得 3 点基础年收入和 1 点基础年知识。']
+  ];
+  for (const [id,name,icon,requiredBuildings,requiredKnowledge,cost,years,text] of specialties) {
+    const category = ['seedbank','forestry','sawmill','brickkiln','apprentice'].includes(id) ? 'production' : 'civic';
+    buildingDefinitions.push({id,name,icon,requiredBuildings,requiredKnowledge,cost,years,category,
+      specialty:true,desc:text+' 全国按建成规模合计，最多二级。',footprint:28,small:years<=4});
+    SPRITE_BOUNDS[id]=[-23,-29,27,19];
+  }
+  SPRITE_BOUNDS.expo=[-55,-47,53,30];
+  buildingDefinitions.find(d=>d.id==='expo').footprint=62;
+  function facilityLevel(state,id) {
+    let level=0;
+    for (const b of state.buildings) if (b.type===id && b.status==='complete') {
+      level+=b.size||1;
+      if (level>=2) return 2;
+    }
+    return level;
+  }
+  function farmFactor(state,base) {
+    return Math.max(base,[0,.75,1][facilityLevel(state,'seedbank')]);
+  }
   const FOOD_PER_RESIDENT = 0.8;
   const clayConstruction={granary:16,well:10,townhouse:35,brickhouse:90,publicschool:55,sewer:70};
   for(const d of buildingDefinitions)if(clayConstruction[d.id])d.cost={...d.cost,clay:clayConstruction[d.id]};
@@ -695,6 +742,13 @@
       Object.entries(state.policies||{}).forEach(([id,p],i)=>{if(p.active&&policyDefinitions.some(d=>d.id===id))state.proposals.push({id:`legacy-${i}`,name:policyDefinitions.find(d=>d.id===id).name,clauses:[id],regions:['all'],target:'all',executor:'community',condition:'always',duration:0,started:state.elapsed,active:true,coverage:p.coverage||0,resistance:3});});
       state.policies={};
     }
+    // Only foreign construction used radius 120 in older saves. Preserve player sites.
+    if(!state.explorationVersion){
+      state.explored=state.explored.filter(area=>area.radius!==120 ||
+        [...state.settlements,...state.buildings].some(p=>Math.hypot(p.x-area.x,p.y-area.y)<=120));
+      state.explorationVersion=1;
+    }
+    state.initialPopulation??=state.startMode==='village'?36:(state.statsHistory?.[0]?.population??state.population);
     urbanState(state,state);
     state.proposals ||= [];
     state.proposalSerial ||= 0;
@@ -736,6 +790,15 @@
     migrateBuildingSites(state);
     root.CivilNations?.initialize(state);
     updateEra(state);
+    // Seed starting technology once, including everything accessible in pre-inspiration saves.
+    if (!state.inspiration) {
+      const progress = {};
+      for (const d of buildingDefinitions) if (baseAccess(state,d).ok) progress[d.id] = 100;
+      for (const b of state.buildings) if (getDefinition(b.type)) progress[b.type] = 100;
+      state.inspiration = {year:Math.floor(state.year), progress};
+    }
+    state.milestoneFlags ||= {};
+    updateStar(state);
     return state;
   }
   function currencyShare(state){return root.CivilStatecraft.currencyShare(state);}
@@ -987,7 +1050,7 @@
     const u=urbanState(owner,state),cities=owner===state?state.settlements:owner.cities,all=urbanAssets(state,owner);
     if(!u.enacted||!u.enabled||u.coverage<.25||u.jobs.length||all.filter(b=>b.status==='building').length>=3)return false;
     for(const city of cities.filter(c=>!c.satellite))for(const old of all.filter(b=>b.status==='complete'&&b.settlementId===city.id)){
-      const chain=old.type==='brickhouse'&&old.housingOverride<400*(old.size||1)?['brickhouse','brickhouse']:urbanUpgradeChains.find(chain=>chain.includes(old.type)),index=chain?.indexOf(old.type);if(!chain||index===chain.length-1)continue;
+      const chain=old.type==='brickhouse'&&old.housingOverride<getDefinition('brickhouse').housing*(old.size||1)?['brickhouse','brickhouse']:urbanUpgradeChains.find(chain=>chain.includes(old.type)),index=chain?.indexOf(old.type);if(!chain||index===chain.length-1)continue;
       // Respect historical multi-family overrides, and retain a safety margin during works.
       const source=getDefinition(old.type),size=old.size||1,local=all.filter(b=>b.settlementId===city.id&&b.status==='complete');
       const oldHousing=old.housingOverride??(source.housing||0)*size;
@@ -1000,7 +1063,7 @@
         if(owner===state?!available(state,d).ok||city.population<(d.requiredCityPopulation||0):!root.CivilNations.canBuild(owner,city,d))continue;
         const position=urbanSite(state,owner,city,type,size,old);if(!position)continue;if(source.foodRate&&d.foodRate*(terrain(state,position.x,position.y).foodFactor||1)<=source.foodRate*(old.outputMultiplier||1)*(terrain(state,old.x,old.y).foodFactor||1))continue;
         const q=demolitionPreview(state,old.id,owner===state?undefined:owner.id);if(!q.ok)continue;
-        const proxy=owner===state?state:{...state,currency:{adopted:owner.currency},economy:{...state.economy,priceIndex:1}};
+        const proxy=owner===state?state:{...state,buildings:urbanAssets(state,owner),currency:{adopted:owner.currency},economy:{...state.economy,priceIndex:1}};
         const cost=constructionCosts(proxy,d,size,position.x,position.y),reserve=Object.fromEntries(Object.entries(cost).map(([k,v])=>[k,Math.max(0,v-(q.refund[k]||0))]));
         if(Object.entries(reserve).some(([k,v])=>(owner.resources[k]||0)<v+(k==='food'?q.food:0)))continue;
         const result=demolish(state,old.id,owner===state?undefined:owner.id);if(!result.ok)continue;
@@ -1029,7 +1092,7 @@
         if(occupiedBuildings(state).some(b=>buildingsOverlap({type:j.type,size:j.size,...j.position},b)))continue;
         if(Object.entries(j.cost).some(([k,v])=>(j.escrow[k]||0)+1e-7<v))continue;
         const d=getDefinition(j.type),id=owner===state?`building-${++state.buildingSerial}`:`foreign-${owner.id}-${++owner.development.serial}`;
-        const b={id,type:j.type,size:j.size,...j.position,settlementId:city.id,status:'building',progress:0,automatic:true,started:state.year,years:constructionYears(state,d,j.size,j.position.x,j.position.y),cost:j.cost,planReason:'城市更新',planZone:d.housing?'housing':d.foodRate?'fields':d.defense?'edge':d.category==='production'?'production':'civic'};
+        const b={id,type:j.type,size:j.size,...j.position,settlementId:city.id,status:'building',progress:0,automatic:true,started:state.year,years:constructionYears(owner===state?state:{...state,buildings:urbanAssets(state,owner)},d,j.size,j.position.x,j.position.y),cost:j.cost,planReason:'城市更新',planZone:d.housing?'housing':d.foodRate?'fields':d.defense?'edge':d.category==='production'?'production':'civic'};
         (owner===state?state.buildings:city.assets).push(b);city.assetVersion=(city.assetVersion||0)+1;j.buildingId=id;j.phase='building';j.escrow={};
       }
       const b=urbanAssets(state,owner).find(b=>b.id===j.buildingId);
@@ -1115,22 +1178,39 @@
     const alliance=action==='commercialAlliance'||action==='militaryAlliance';
     if(alliance&&(n.relation<(action==='militaryAlliance'?70:55)||n.tension>35||n.embargo))return {ok:false,message:'商业联盟需要关系 55，军事联盟需要关系 70；紧张度需不高于 35 且无禁运。'};
     if(alliance&&n[action]?.until>state.elapsed)return {ok:false,message:'联盟条约仍在有效期内。'};
-    const price=alliance?{food:40,wood:20}:action==='envoy'?{food:12}:action==='pact'?{food:20}:action==='patrol'?{food:12,wood:10}:{};
-    if(!['trade','envoy','pact','embargo','patrol','commercialAlliance','militaryAlliance'].includes(action))return {ok:false,message:'请选择有效的外交行动。'};
+    const price=alliance?{food:40,wood:20}:action==='envoy'?{food:12}:action==='pact'?{food:20}:['patrol','pressure'].includes(action)?{food:12,wood:10}:action==='gift'?{food:30,wood:12}:{};
+    if(!['trade','envoy','pact','embargo','patrol','commercialAlliance','militaryAlliance','gift','pressure'].includes(action))return {ok:false,message:'请选择有效的外交行动。'};
     if(action==='trade'&&!n.tradeOpen&&(n.embargo||n.tension>=65||n.relation<15))return {ok:false,message:'需先解除禁运并缓和边界关系。'};
     if(action==='pact'&&n.relation<45)return {ok:false,message:'双方关系需达到 45。'};
     if(action==='pact'&&n.pactUntil>state.elapsed)return {ok:false,message:'互不侵犯约定仍然有效。'};
     if(action==='patrol'&&n.guardUntil>state.elapsed)return {ok:false,message:'边界巡防仍然有效。'};
     if(action==='envoy'&&n.envoyUntil>state.elapsed)return {ok:false,message:'使节交涉仍在进行。'};
+    if(['gift','pressure'].includes(action)&&(n.lastSharpDiplomacy??-100)>state.elapsed-5)return {ok:false,message:'短期外交行动需要间隔五年。'};
+    if(action==='pressure'&&(state.warfare?.soldiers||0)<n.population*.015)return {ok:false,message:'需先动员至少相当于对方人口 1.5% 的兵力，才可施加边境压力。'};
     if(!enough(state,price))return {ok:false,message:'缺少外交行动所需物资。'};
     pay(state,price);
     if(action==='trade'){n.tradeOpen=!n.tradeOpen;n.tradeLast={imported:0,exported:0,tariff:0};}
     if(action==='envoy'){const receptivity=diplomacyReceptivity(n);queueDiplomacy(n,'relation',12*receptivity);queueDiplomacy(n,'tension',-8*receptivity);n.envoyUntil=state.elapsed+3;}
+    if(action==='gift'){
+      n.lastSharpDiplomacy=state.elapsed;
+      const goodwill=random(state),suspicion=n.tension>70||n.relation<18;
+      const gain=suspicion?(goodwill<.65?-5:2):5+goodwill*8;
+      n.relation=clamp(n.relation+gain,0,100);
+      n.tension=clamp(n.tension-(suspicion?2:3+random(state)*5),0,100);
+      n.diplomaticEvent={time:state.elapsed,text:gain<0?'礼物被视为收买，关系略有恶化':`使节携礼获接待，关系 +${(Math.round(gain*10)/10)}`};
+    }
+    if(action==='pressure'){
+      n.lastSharpDiplomacy=state.elapsed;
+      const strength=clamp((state.warfare.soldiers/Math.max(1,n.population)-.015)*25,0,7),roll=random(state);
+      const loss=5+roll*8-strength;
+      n.relation=clamp(n.relation-loss,0,100);n.tension=clamp(n.tension+8+random(state)*10,0,100);
+      n.diplomaticEvent={time:state.elapsed,text:`边境施压，关系 ${(Math.round(-loss*10)/10)}，紧张度上升`};
+    }
     if(alliance){n[action]={until:state.elapsed+20};n.tradeOpen=true;if(action==='militaryAlliance')n.pactUntil=Math.max(n.pactUntil||0,state.elapsed+20);}
     if(action==='pact'){n.pactUntil=state.elapsed+10;queueDiplomacy(n,'tension',-15,5);}
     if(action==='embargo'){n.embargo=!n.embargo;n.tradeOpen=false;n.tradeLast={imported:0,exported:0,tariff:0};queueDiplomacy(n,'relation',n.embargo?-14:4,5);queueDiplomacy(n,'tension',n.embargo?10:-3,5);}
     if(action==='patrol'){n.guardUntil=state.elapsed+10;queueDiplomacy(n,'tension',3);}
-    return {ok:true,message:{commercialAlliance:'二十年商业联盟已签订，双方关税最高 2%',militaryAlliance:'二十年军事联盟已签订，遭受进攻时提供有偿防御援助',trade:n.tradeOpen?'交换路线已开放':'交换路线已关闭',envoy:'使节已出发，关系将在三年内逐步改善',pact:'十年互不侵犯约定已生效',embargo:n.embargo?'禁运已实施':'禁运已解除',patrol:'边界巡防已加强'}[action]};
+    return {ok:true,message:{commercialAlliance:'二十年商业联盟已签订，双方关税最高 2%',militaryAlliance:'二十年军事联盟已签订，遭受进攻时提供有偿防御援助',trade:n.tradeOpen?'交换路线已开放':'交换路线已关闭',envoy:'使节已出发，关系将在三年内逐步改善',pact:'十年互不侵犯约定已生效',embargo:n.embargo?'禁运已实施':'禁运已解除',patrol:'边界巡防已加强',gift:n.diplomaticEvent?.text,pressure:n.diplomaticEvent?.text}[action]};
   }
   function foreignTick(state,dt,deferDevelopment=false) {
     root.CivilLogistics?.foreignTick(state,dt,{development:!deferDevelopment});
@@ -1139,6 +1219,14 @@
       if(root.CivilWarfare?.isAtWar(state,n.id)){n.tradeLast={imported:0,exported:0,tariff:0};continue;}
       const pact=n.pactUntil>state.elapsed,guard=n.guardUntil>state.elapsed;
       diplomacyTick(n,dt);
+      n.diplomacyEventAt??=state.elapsed+7+random(state)*9;
+      if(state.elapsed+dt>=n.diplomacyEventAt){
+        const eventRoll=random(state),change=eventRoll<.34?{relation:4+random(state)*5,tension:-2,text:'商队带来边境互市的好消息'}:eventRoll<.67?{relation:-5-random(state)*6,tension:4+random(state)*5,text:'边境纠纷引发舆论不满'}:{relation:2+random(state)*4,tension:-5-random(state)*4,text:'地方首领提议缓和关系'};
+        n.relation=clamp(n.relation+change.relation,0,100);n.tension=clamp(n.tension+change.tension,0,100);
+        n.diplomaticEvent={time:state.elapsed+dt,text:change.text};
+        event(state,'news',`${n.name}外交消息`,`${change.text}。双方关系 ${(change.relation>=0?'+':'')+(Math.round(change.relation*10)/10)}，边境紧张 ${(change.tension>=0?'+':'')+(Math.round(change.tension*10)/10)}。`,{nationId:n.id,diplomacy:true,dedupe:`diplomacy:${n.id}:${Math.floor((state.elapsed+dt)/6)}`});
+        n.diplomacyEventAt=state.elapsed+dt+7+random(state)*9;
+      }
       const ratio=(state.warfare?.soldiers||0)/Math.max(1,state.population),other=(n.military?.soldiers||0)/Math.max(1,n.population);
       n.tension=clamp(n.tension+Math.max(0,Math.max(ratio,other)-.15)*8*dt+(pact?-.8:n.embargo?1.8:n.tradeOpen?-.35:.55)*dt,0,100);
       n.relation=clamp(n.relation+(n.embargo?-.6:n.tradeOpen?.35:0)*dt,0,100);
@@ -1253,7 +1341,7 @@
     initialize(state);
     if(state.startMode==='city')root.CivilWarfare?.inheritedGuard(state);
     if(state.startMode==='governance')event(state,'milestone','执政任期开始','十万余居民的现代国家交付于你。通过预算、税制与政策影响社会；建设、军事和外交由各机构自主执行。利益集团将以信件表达诉求。',{});
-    else if(state.startMode==='city')event(state,'milestone','诸城与封地',`${state.settlements.map(s=>s.name).join('、')}共有 ${Math.round(state.population).toLocaleString('zh-CN')} 位居民。沿用既有货币、市政与税制；${state.neighbors.map(n=>n.name).join('与')}已同你接壤。`,{population:state.population});
+    else if(state.startMode==='city')event(state,'milestone','诸城与封地',`${state.settlements.map(s=>s.name).join('、')}共有 ${Math.round(state.population).toLocaleString('zh-CN')} 位居民。石质房屋、哥特教堂和市镇钟楼已解锁。${state.neighbors.map(n=>n.name).join('与')}已同你接壤。`,{population:state.population});
     else event(state, 'milestone', '从一缕炊烟开始', `36 位村民在河畔停下脚步。七座茅草屋和一处火塘，是${safeName}的全部。村民们需要稳定的粮食来源。先在村边开垦一片农田吧。`, { population: 36, food: 120, wood: 100, housing: 49 });
     recordStats(state);
     return state;
@@ -1286,8 +1374,14 @@
       c.assetVersion=1;
     }
     const residents=n.population;
+    // Set readiness once, after fitting residents to the actual housing.
+    const readiness=root.CivilTerrain.hash(Math.floor(px),Math.floor(py),state.seed+813);
+    n.frontierDefense=.065+.025*readiness;
+    if(modern)n.technology=Math.max(75,Math.round(state.knowledge*(.8+.2*readiness)));
+    n.military={soldiers:Math.floor(residents*.025),ratio:.025,productionLaw:n.currency?'professional':'militia'};
     n.economy=residents*.7;
     n.resources={food:residents*3,wood:Math.max(80,residents*.2),stone:Math.max(50,residents*.15),treasury:n.currency?residents*.6:0,clay:0,iron:0,coal:0,copper:0,gold:0,tools:0,cloth:0,medicine:0};
+    if(modern)n.resources.iron=Math.ceil(residents*n.frontierDefense*.14);
     state.neighbors.push(n);root.CivilNations?.initialize(state);
     event(state,'milestone',`接触${name}`,'探索队与当地聚落取得联系。可以派遣使节、开放交换或安排边境事务。',{nationId:n.id,x:px,y:py});
     return n;
@@ -1316,7 +1410,8 @@
     const roll=(i,salt=0)=>root.CivilTerrain.hash(i,salt,state.seed+5081);
     const cityCount=2+Math.floor(roll(1)*4),nationCount=2+Math.floor(roll(2)*4);
     state.startEra='medieval';state.era='medieval';state.stage='中世纪诸城';state.cityFounded=true;state.hostileAt=999999;
-    state.knowledge=125+Math.floor(roll(3)*26);state.productivity=28+roll(4)*9;state.admin=30+roll(5)*12;
+    const early=state.startMode==='city';
+    state.knowledge=early?60:125+Math.floor(roll(3)*26);state.productivity=28+roll(4)*9;state.admin=30+roll(5)*12;
     state.institutions={governance:'administration',property:roll(6)>.5?'household':'mixed',allocation:'mixed',labor:'publicworks'};
     state.currency={adopted:true,introducedAt:0,inherited:true};
     state.taxation={rates:{poll:.04,land:.04,domestic:.02,customs:0,vat:0},exemptNobles:true,exemptClergy:true,last:{}};
@@ -1351,7 +1446,7 @@
         const angle=(i+index*17)*2.399963+phase,r=minR+(i*17%Math.max(1,maxR-minR)),x=home.x+Math.cos(angle)*r,y=home.y+Math.sin(angle)*r;
         if(x<60||x>4036||y<60||y>4036)continue;
         const gx=Math.floor(x/128),gy=Math.floor(y/128);let blocked=false;
-        for(let yy=gy-1;yy<=gy+1&&!blocked;yy++)for(let xx=gx-1;xx<=gx+1;xx++)if(occupied.get(`${xx}:${yy}`)?.some(b=>buildingsOverlap({type,x,y,size:1},b))){blocked=true;break;}
+        for(let yy=gy-2;yy<=gy+2&&!blocked;yy++)for(let xx=gx-2;xx<=gx+2;xx++)if(occupied.get(`${xx}:${yy}`)?.some(b=>buildingsOverlap({type,x,y,size:1},b))){blocked=true;break;}
         if(blocked)continue;const tile=terrain(state,x,y);const site=buildingTerrain(state,{type,x,y,size:1});if(tile.water||!site.ok)continue;
         const mineral=root.CivilMinerals?.mapping[type];if(mineral&&!root.CivilMinerals.site(state,mineral,x,y))continue;
         const b={id:`city-${++serial}`,type,x,y,size:1,status:'complete',progress:100,settlementId:home.id,started:0,...(site.waterDir?{waterDir:site.waterDir,flipX:site.flipX,waterAngle:site.waterAngle||0}:{})};state.buildings.push(b);
@@ -1361,8 +1456,8 @@
     };
     for(const [index,home] of state.settlements.entries()){
       state.explored.push({x:home.x,y:home.y,radius:535});
-      const common=['council','market','granary','workshop','school','well','library','manor','warehouse','windmill','clinic','forge'];
-      const specialty=[['temple','guildhall','bank'],['shrine','inn','weaving'],['plaza','toolworks','ironmine'],['temple','fair','claypit']][Math.floor(roll(index,144)*4)];
+      const common=early?['council','market','granary','workshop','school','well','shrine','windmill','forge']:['council','market','granary','workshop','school','well','library','manor','warehouse','windmill','clinic','forge'];
+      const specialty=early?[['weaving'],['inn'],['claypit'],['warehouse']][index%4]:[['temple','guildhall','bank'],['shrine','inn','weaving'],['plaza','toolworks','ironmine'],['temple','fair','claypit']][Math.floor(roll(index,144)*4)];
       [...common,...specialty].forEach((type,i)=>add(home,type,i,22,185));
       const perimeter=inheritedWall(state,home,state.buildings);
       for(const segment of perimeter){
@@ -1372,7 +1467,7 @@
         occupied.get(key).push(b);
         state.buildings.push(b);
       }
-      const houses=Math.ceil(home.population*(1.08+roll(index,148)*.07)/70);
+      const houses=Math.ceil(home.population*(1.08+roll(index,148)*.07)/400);
       for(let i=0;i<houses;i++)add(home,'townhouse',i,85,275);
       const estates=Math.ceil(home.population*.37/220);
       for(let i=0;i<estates;i++)add(home,'estate',i,285,415);
@@ -1380,7 +1475,16 @@
       for(let i=0;i<3+Math.floor(roll(index,149)*4);i++)add(home,'path',i,80,290);
       add(home,'path',0,210,320);
     }
-    add(state.settlements[0],'academy',0,30,210);add(state.settlements[0],'castle',0,280,420);add(state.settlements[0],'inn',0,30,210);
+    if(early){
+      for(const type of ['council','market','workshop','school','shrine']){
+        if(!completed(state,type).length)add(state.settlements[0],type,150,45,430);
+      }
+      add(state.settlements[0],'stonehouse',0,65,280);
+    }else{
+      add(state.settlements[0],'academy',0,30,210);
+      add(state.settlements[0],'castle',0,280,420);
+      add(state.settlements[0],'inn',0,30,210);
+    }
     // Supplement rather than inventing housing/food if an awkward shoreline
     // prevented a planned historic building from being placed.
     for(const home of state.settlements){
@@ -1443,6 +1547,7 @@
 
   function effects(state,blend=true) {
     const output = { housing: 0, food: 0, wood: 0, stone: 0, treasury: 0, knowledge: 0, productivity: 0, admin: 0, foodBonus: 0, woodBonus: 0, stoneBonus: 0, stability: 0, construction: 0, migration: 0, knowledgeMultiplier: 1, knowledgeBonus: 0, growthBonus: 0, defense:0,foodEfficiency:0 };
+    const yieldFloor = farmFactor(state,0);
     state.buildings.forEach(building => {
       if (building.status !== 'complete') return;
       const definition = getDefinition(building.type);
@@ -1450,7 +1555,7 @@
       const size = building.size || 1;
       const region=building.settlementId||nearestSettlement(state,building.x,building.y)?.id,work=size*(root.CivilPolitics?.labor(state,region)??1);
       output.housing += building.housingOverride??(definition.housing || 0) * size;
-      output.food += (definition.foodRate || 0) * work * (building.outputMultiplier||1) * (['farm','estate'].includes(building.type)?terrain(state,building.x,building.y).foodFactor||1:1);
+      output.food += (definition.foodRate || 0) * work * (building.outputMultiplier||1) * (['farm','estate'].includes(building.type)?Math.max(yieldFloor,terrain(state,building.x,building.y).foodFactor||1):1);
       output.wood += (definition.woodRate || 0) * work * (building.type === 'lumber' ? clamp(forestRemaining(state,building.x,building.y)/24,0,1) : 1);
       output.stone += (definition.stoneRate || 0) * work * (building.type==='quarry'?(root.CivilMinerals?.factor(state,building)??1):1);
       output.treasury += (definition.treasuryRate || 0) * work*(root.CivilPolitics?.compliance(state,region)??1);
@@ -1504,6 +1609,15 @@
     if(state.institutions.property==='household')output.foodBonus+=.03;
     if(state.institutions.property==='mixed')output.woodBonus+=.05;
     if(state.institutions.property==='cooperative'){output.foodBonus+=.05;output.stoneBonus+=.05;}
+    const copying = facilityLevel(state,'scriptorium'), patent = facilityLevel(state,'patent');
+    output.knowledge += copying * Math.min(4,count(state,'school')) * .5;
+    if (patent) output.knowledgeBonus += .02 * patent * Object.keys(craftProducts).filter(id=>count(state,id)).length;
+    const expo = facilityLevel(state,'expo');
+    const exhibits = expo ? expo * Math.min(5,foreignSummary(state).routes) : 0;
+    output.knowledge += exhibits;
+    output.treasury += exhibits * 3;
+    if (state.resources.food >= state.population*FOOD_PER_RESIDENT && output.housing >= state.population+4)
+      output.migration += 1.5 * facilityLevel(state,'hostel');
     const budget = budgetEffects(state);
     output.construction += budget.constructionBonus;
     output.stability += budget.stabilityBonus;
@@ -1536,7 +1650,8 @@
     const foreign=foreignSummary(state);
     const policyFoodUpkeep=policyDefinitions.reduce((sum,d)=>sum+(d.tradeoffs.foodUpkeep||0)*proposalCoverage(state,d.id),0)*clamp(state.population/36,0,1);
     const charterUpkeep=root.CivilCharters?.upkeep(state)||{};
-    const foodConsumption=state.population*FOOD_PER_RESIDENT;
+    const need=state.population*FOOD_PER_RESIDENT;
+    const foodConsumption=need*(state.resources.food<need/2 ? 1-.08*facilityLevel(state,'relief') : 1);
     const domesticFoodRate=foodProduction-foodConsumption-policyFoodUpkeep-(charterUpkeep.food||0);
     const domesticTreasuryRate=hasCurrency(state)?effect.treasury*utilization*currencyShare(state):0;
     const taxes=root.CivilSociety?.taxQuote(state)?.total||0,culture=root.CivilSociety?.cultureSummary(state),war=root.CivilWarfare?.summary(state);
@@ -1544,7 +1659,7 @@
       population: Math.max(0, Math.floor(state.population)),
       food: Math.max(0, state.resources.food), wood: Math.max(0, state.resources.wood), stone: Math.max(0, state.resources.stone), treasury: Math.max(0, state.resources.treasury),
       housing: Math.floor(effect.housing), stability: clamp(state.stability, 0, 100), knowledge: Math.max(0, state.knowledge), stage: state.stage,
-      foodRate:domesticFoodRate+foreign.foodRate-(war?.foodCost||0)-(culture?.foodUpkeep||0),woodRate:woodProduction+foreign.woodRate-(war?.woodCost||0),stoneRate:stoneProduction+foreign.stoneRate,treasuryRate:domesticTreasuryRate+foreign.treasuryRate+taxes-(war?.treasuryCost||0)-(culture?.treasuryUpkeep||0)-(charterUpkeep.treasury||0)-(root.CivilEconomy?.enabled(state)?(state.economy.last.spending??state.population*.002)+(state.economy.last.interest||0):0),
+      foodRate:domesticFoodRate+foreign.foodRate-(war?.foodCost||0)-(culture?.foodUpkeep||0),woodRate:woodProduction+foreign.woodRate-(war?.woodCost||0),stoneRate:stoneProduction+foreign.stoneRate,treasuryRate:domesticTreasuryRate+(state.storage?.last?.coinRate||0)+foreign.treasuryRate+taxes-(war?.treasuryCost||0)-(culture?.treasuryUpkeep||0)-(charterUpkeep.treasury||0)-(root.CivilEconomy?.enabled(state)?(state.economy.last.spending??state.population*.002)+(state.economy.last.interest||0):0),
       domesticFoodRate,domesticTreasuryRate,woodProduction,stoneProduction,foreign,
       foodProduction, foodPotential:Math.max(foodProduction,(15*labor+effect.food/Math.max(.01,workFactor)+state.population*.065)*(1+effect.foodBonus)*toolFactor*1.12), foodConsumption, policyFoodUpkeep,constructionBonus: effect.construction,
       productivity: state.productivity + effect.productivity, admin: state.admin + effect.admin,
@@ -1564,23 +1679,164 @@
     return result;
   }
 
+  function terrainSurcharge(state,x,y) {
+    if (!Number.isFinite(x)||!Number.isFinite(y)) return 1;
+    const cost=terrain(state,x,y).buildCost||1;
+    return cost-Math.max(0,cost-1)*.5*facilityLevel(state,'survey');
+  }
   function constructionCosts(state,definition,size=1,x,y){
     const advanced = definition.requiredIndustry || definition.requiredKnowledge >= 180 || definition.requiredCityPopulation >= 10000;
     const developed = definition.requiredKnowledge >= 35 || definition.requiredCityPopulation >= 180;
-    const costFactor = advanced ? 1.6 : developed ? 1.3 : 1;
-    const costs=costsFor(definition,size),terrainFactor=Number.isFinite(x)&&Number.isFinite(y)?terrain(state,x,y).buildCost||1:1;
-    for(const key of Object.keys(costs))costs[key]=Math.ceil(costs[key]*costFactor*terrainFactor*(key==='treasury'&&hasCurrency(state)?state.economy?.priceIndex||1:1));
+    const costFactor = definition.id==='expo' ? 1.3 : advanced ? 1.6 : developed ? 1.3 : 1;
+    const costs=costsFor(definition,size),terrainFactor=terrainSurcharge(state,x,y);
+    const multiplier=definition.id==='expo'?100:1;
+    for(const key of Object.keys(costs)) costs[key]/=multiplier;
+    if (costs.wood) costs.wood *= 1-.08*facilityLevel(state,'sawmill');
+    if (costs.stone && definition.category==='housing') costs.stone *= 1-.2*facilityLevel(state,'brickkiln');
+    for(const key of Object.keys(costs))costs[key]=Math.ceil(costs[key]*costFactor*terrainFactor*(key==='treasury'&&hasCurrency(state)?state.economy?.priceIndex||1:1))*multiplier;
     return costs;
   }
   function constructionYears(state, definition, size = 1, x, y, segment) {
     const scale = segment ? segmentFactor(definition.id, segment) : size > 1 ? 1.25 : 1;
-    const site = Number.isFinite(x) && Number.isFinite(y) ? terrain(state, x, y).buildCost || 1 : 1;
+    const site = terrainSurcharge(state,x,y);
     return definition.years * scale * site;
   }
   function enough(state, costs) { return allResources.every(key => (state.resources[key] || 0) >= (costs[key] || 0)); }
   function pay(state, costs) { allResources.forEach(key => { state.resources[key] = Math.max(0, (state.resources[key] || 0) - (costs[key] || 0)); }); }
 
+  const surveyCache=new WeakMap();
+  function unexploredPoint(state) {
+    const areas=state.explored;
+    const key=areas.map(a=>[a.x,a.y,a.radius].join(',')).join(';');
+    const cached=surveyCache.get(areas);
+    if(cached?.key===key)return cached.gap;
+    // Merge explored spans along each world row, including all four edges.
+    let gap=null;
+    for(let y=0;y<=WORLD_SIZE;y++){
+      const spans=[];
+      for(const a of areas){
+        const square=a.radius*a.radius-(a.y-y)**2;
+        if(square<0)continue;
+        const dx=Math.sqrt(square);
+        spans.push([a.x-dx,a.x+dx]);
+      }
+      spans.sort((a,b)=>a[0]-b[0]);
+      let x=0;
+      for(const [left,right] of spans){
+        if(left>x)break;
+        x=Math.max(x,right);
+      }
+      if(x<WORLD_SIZE){gap={x:Math.ceil(x),y};break;}
+    }
+    surveyCache.set(areas,{key,gap});
+    return gap;
+  }
+
+  function updateStar(state){
+    const flags=state.milestoneFlags;
+    if(flags.starSpent)return;
+    if(state.buildings.some(b=>b.type==='expo')){
+      flags.starSpent=true;
+      if(completed(state,'expo').length)flags.victory=true;
+    }else if(!flags.starEarned && buildingDefinitions.every(d=>d.id==='expo'||state.inspiration.progress[d.id]>=100)){
+      flags.starEarned=true;
+      event(state,'milestone','获得文明之星','所有其他建筑已解锁。此存档唯一的文明之星可用于建造万国展馆。',{});
+    }
+    state.inspiration.progress.expo=flags.starEarned||flags.starSpent?100:0;
+  }
+
+  function strength(owner){
+    const assets=owner.buildings || (owner.cities||[]).flatMap(c=>c.assets||[]);
+    const scale=assets.reduce((n,b)=>n+(b.status==='complete'?(b.size||1):0),0);
+    return Math.floor(owner.population||0)+10*Math.floor(owner.technology??owner.knowledge??0)+20*scale;
+  }
+
+  function expoStatus(state){
+    const flags=state.milestoneFlags;
+    const missing=buildingDefinitions.filter(d=>d.id!=='expo'&&!(state.inspiration.progress[d.id]>=100));
+    const gap=unexploredPoint(state);
+    const score=strength(state), rival=Math.max(0,...state.neighbors.map(strength));
+    const message=flags.victory?'已通关':flags.starSpent?'文明之星已使用':
+      !flags.starEarned?'尚需解锁 '+missing.length+' 种建筑':gap?'尚未探索全图':score<=rival?'实力须独占第一':'';
+    return {ok:!message,message,gap,score,rival,missing,star:flags.starSpent?'已使用':flags.starEarned?'已获得':'未获得'};
+  }
+
+  function inspiration(state, d) {
+    const progress = state.inspiration?.progress[d.id] || 0;
+    const next = d.id!=='expo' && progress < 100 && (d.requiredBuildings || []).every(id => count(state,id)>0);
+    const chance = 50 + 10*facilityLevel(state,'observatory');
+    const gain = 10 + (d.category==='production' ? 5*facilityLevel(state,'apprentice') : 0);
+    return {progress, next, chance, gain, active:next && state.knowledge >= (d.requiredKnowledge || 0)};
+  }
+
+  // A seed-specific calendar keeps reloads and simulation speed from rerolling disasters.
+  function disasterTick(state){
+    const year=Math.floor(state.elapsed+1e-8);
+    if(state.lastDisasterYear===year)return;
+    state.lastDisasterYear=year;
+    const century=Math.floor(year/100),within=year%100;
+    const roll=k=>Math.min(.999999999,root.CivilTerrain.hash(century+1,k,state.seed+4173));
+    const twice=roll(1)<.5;
+    const first=twice?15+Math.floor(roll(2)*26):25+Math.floor(roll(2)*51);
+    const second=twice?65+Math.floor(roll(3)*21):-1;
+    if(within!==first&&within!==second)return;
+    const regions=[];
+    for(const owner of [state,...state.neighbors]){
+      for(const city of owner.settlements||owner.cities||[]){
+        if(isExplored(state,city.x,city.y))regions.push({owner,city});
+      }
+    }
+    if(!regions.length)return;
+    const slot=within===first?10:20;
+    const {owner,city}=regions[Math.floor(roll(slot)*regions.length)];
+    const [kind,rates]=[
+      ['蝗灾',{food:.18}],
+      ['地震',{wood:.12,stone:.16}],
+      ['洪水',{food:.1,wood:.12}]
+    ][Math.floor(roll(slot+1)*3)];
+    const share=clamp(city.population/Math.max(1,owner.population),0,1);
+    const damage=[];
+    for(const [key,rate] of Object.entries(rates)){
+      const stock=Math.max(0,owner.resources[key]||0);
+      const amount=Math.min(stock,Math.ceil(stock*share*rate));
+      if(amount>0){
+        owner.resources[key]-=amount;
+        damage.push(({food:'粮食',wood:'木材',stone:'石材'})[key]+' −'+(+amount.toFixed(1)));
+      }
+    }
+    if(owner!==state)owner.foodStock=owner.resources.food;
+    const where=(owner===state?'':owner.name+' · ')+city.name;
+    event(state,'news',where+'遭遇'+kind,where+'的公共储备受损。'+(damage.join('，')||'当地没有可损失的库存。'),
+      {disaster:kind,regionId:city.id,x:city.x,y:city.y,nationId:owner===state?undefined:owner.id,dedupe:'disaster:'+year});
+  }
+
+  function advanceInspiration(state) {
+    const tracker = state.inspiration;
+    const year = Math.floor(state.year);
+    if (year <= tracker.year) return;
+    tracker.year = year;
+    // Independent seeded rolls keep save/load and simulation speed from changing the draw.
+    for (const d of buildingDefinitions) {
+      const {progress,active,chance,gain} = inspiration(state,d);
+      if (!active) continue;
+      let hash = state.seed ^ Math.imul(year,0x9e3779b1);
+      for (const ch of d.id) hash = Math.imul(hash ^ ch.charCodeAt(0),16777619);
+      hash = Math.imul(hash ^ (hash >>> 16),0x7feb352d);
+      hash = Math.imul(hash ^ (hash >>> 15),0x846ca68b);
+      if (hash < (chance-50)*0x100000000/100) tracker.progress[d.id] = Math.min(100,progress+gain);
+    }
+    updateStar(state);
+  }
+
   function available(state, definition) {
+    if(definition?.id==='expo')return expoStatus(state);
+    const base = baseAccess(state, definition);
+    if (!base.ok || !state.inspiration || getDefinition(definition.id) !== definition) return base;
+    const progress = state.inspiration.progress[definition.id] || 0;
+    return progress >= 100 ? base : {ok:false,message:`灵感不足（${progress}% / 100%）。`};
+  }
+
+  function baseAccess(state, definition) {
     if (!definition) return { ok: false, message: '尚未认识这种方案。' };
     if(definition.requiresContact&&!state.neighbors?.length)return {ok:false,message:'尚未具备相应联系。'};
     if(currencyShare(state)<((definition.requiresCurrency||definition.cost?.treasury)? .9:.6)&&(definition.requiresCurrency||definition.cost?.treasury||definition.tradeoffs?.upkeep))return {ok:false,message:'当前无法实行这项安排。'};
@@ -1635,6 +1891,7 @@
     const building=quote.building;
     if (!enough(state, building.cost)) return { ok: false, message: '现有资源不足，等待生产或先发展对应资源。' };
     pay(state,building.cost);
+    if(type==='expo')state.milestoneFlags.starSpent=true;
     building.id=`building-${++state.buildingSerial}`;
     state.buildings.push(building);
     return {ok:true,message:`${getDefinition(type).name}已开始建设`,buildingId:building.id};
@@ -1648,6 +1905,7 @@
     for(const entry of entries) {
       if(!entry||typeof entry!=='object')return error('建筑方案无效。');
       const {type,segment}=entry;
+      if(type==='expo'&&buildings.some(b=>b.type==='expo'))return error('每个存档只有一颗文明之星。');
       let {x,y,size}=entry, intake=false;
       if(linearTypes.has(type)) {
         const {from,to,control}=segment||{};
@@ -1683,6 +1941,7 @@
     if(!quote.ok)return quote;
     if(!quote.affordable)return {ok:false,message:'资源不足，无法开工。'};
     pay(state,quote.cost);
+    if(quote.buildings.some(b=>b.type==='expo'))state.milestoneFlags.starSpent=true;
     const planId=`plan-${state.buildingSerial+1}`;
     for(const building of quote.buildings) {
       building.id=`building-${++state.buildingSerial}`;
@@ -1714,12 +1973,16 @@
       return;
     }
     building.status = 'complete';
+    if(building.type==='expo'&&!state.milestoneFlags.victory){
+      state.milestoneFlags.victory=true;
+      event(state,'milestone','文明之星 · 存档通关','万国展馆已落成。你可以继续发展文明。',{buildingId:building.id});
+    }
     building.progress = 100;
     state.completedProjects += 1;
     if(building.type==='factory'&&largestCityPopulation(state)>=10000){if(!state.industrialized)event(state,'milestone','工业化开启','机械生产开始改变城市。',{priority:'major',industrialized:true,buildingId:building.id});state.industrialized=true;}
     updateEra(state);
     state.stability = clamp(state.stability + (definition.stability || (large ? 1 : 0))*(building.segment?segmentScale(building.type):1), 0, 100);
-    if(!definition.small) event(state, 'success', `${definition.name}建成`, `${definition.name}已投入使用。`, { buildingId: building.id, x: building.x, y: building.y });
+    if(!definition.small) event(state, 'success', `${definition.name}建成`, `${definition.name}已投入使用。`, { completion:true, buildingId: building.id, x: building.x, y: building.y });
   }
 
   function togglePolicy(state, id) {
@@ -1953,7 +2216,9 @@
 
   function tick(state, years, options={}) {
     const advance=clamp(cleanNumber(years),0,120);
+    if(state.ended)return state;
     if(!state.simulation)initialize(state);
+    if(root.CivilTerritory?.resolveCollapses(state))return state;
     if(!options.deferForeign&&state.simulation.foreignPending)root.CivilNations?.schedule(state,{force:true});
     const finalElapsed=state.elapsed+advance,finalYear=state.year+advance;
     state.simulation.pending+=advance;
@@ -1965,6 +2230,7 @@
       state.elapsed=Number((finalElapsed-state.simulation.pending).toFixed(10));state.year=Number((finalYear-state.simulation.pending).toFixed(10));
       state.simulation.runs.economy=(state.simulation.runs.economy||0)+1;
       if(!state.warfare?.battle?.paused){const warDt=due(state,'warfare',dt);if(warDt)root.CivilWarfare?.tick(state,warDt);}
+      if(root.CivilTerritory?.resolveCollapses(state))return state;
       const foreignDt=due(state,'foreign',dt);if(foreignDt)foreignTick(state,foreignDt,!!options.deferForeign);
       const s = stats(state);
       const suppliedFood=state.resources.food+s.foodProduction*dt;
@@ -1974,7 +2240,8 @@
       const otherWood=4.4*clamp(state.population/36,0,1)*(root.CivilPolitics?.average(state,root.CivilPolitics.labor)??1)+state.buildings.filter(b=>b.status==='complete'&&b.type!=='lumber').reduce((n,b)=>n+(getDefinition(b.type)?.woodRate||0)*b.size*(root.CivilPolitics?.labor(state,b.settlementId)??1),0);
       const woodFactor=s.woodProduction/Math.max(.01,otherWood+millRate);
       let woodGained=otherWood*woodFactor*dt;
-      mills.forEach(b=>woodGained+=harvest(state,b.x,b.y,8*b.size*(root.CivilPolitics?.labor(state,b.settlementId)??1)*woodFactor*dt));
+      const timberCost=1-.15*facilityLevel(state,'forestry');
+      mills.forEach(b=>woodGained+=harvest(state,b.x,b.y,8*b.size*(root.CivilPolitics?.labor(state,b.settlementId)??1)*woodFactor*dt*timberCost)/timberCost);
       state.resources.wood = clamp(state.resources.wood + woodGained, 0, 9999999);
       let stoneGain=s.stoneProduction*dt;
       if(root.CivilMinerals){
@@ -1991,8 +2258,11 @@
       const foodFactor = state.resources.food > s.foodConsumption ? 1 : .2;
       const migration = s.migrationRate * (s.housing > state.population + 3 && state.resources.food > 25 ? 1 : 0);
       const share=state.settlements.reduce((n,s)=>n+s.population,0)||1,housing=regionalHousing(state);
+      const guide=migrationGuidance(state,housing);
+      const directed=migration>0 && guide.room>0 && dt>0 ? Math.min(migration*guide.rate,guide.room/dt) : 0;
       state.settlements.forEach(settlement=>{
-        const delta=populationChange(settlement.population,housing[settlement.id],satisfaction,foodFactor,dt,migration*settlement.population/share);
+        const arrivals=(migration-directed)*settlement.population/share+(settlement===guide.target?directed:0);
+        const delta=populationChange(settlement.population,housing[settlement.id],satisfaction,foodFactor,dt,arrivals);
         settlement.population=Math.max(0,settlement.population+(delta>0?delta*(s.policyGrowthMultiplier||1):delta));
         settlement.level=settlement.population>=500?3:settlement.population>=180?2:settlement.population>=70?1:0;
       });
@@ -2041,7 +2311,10 @@
       state.buildings.forEach(building => {
         if (building.status !== 'building') return;
         building.progress = clamp(building.progress + dt / (building.years * knowledgeTimeFactor) * 100 * (1-root.CivilEconomy.distress(state)*.6)*(state.rebellionUntil>state.elapsed?.5:1) * (building.automatic?automaticConstruction.speed:1) * (1 + s.constructionBonus)*(planRates.get(building.planId)??regionalRate(building)), 0, 100);
-        if (building.progress >= 100) finishBuilding(state, building);
+        if (building.progress >= 100) {
+          finishBuilding(state, building);
+          if (building.status === 'complete') options.onComplete?.(building);
+        }
       });
       if (!Number.isFinite(state.lastStats)) state.lastStats = Math.floor(state.elapsed - dt);
       if (state.elapsed - state.lastStats >= 1) {
@@ -2064,6 +2337,9 @@
       demolitionTick(state,state,dt);root.CivilEconomy.distressTick(state,state,dt);root.CivilStatecraft.currencyTick(state,dt);root.CivilStatecraft.assimilationTick(state,dt);root.CivilStatecraft.decisions(state);
       const trustHousing=regionalHousing(state);
       prosperityTrust(state,dt,targetStability,{currency:hasCurrency(state),foodSatisfied:satisfaction>=.999,housed:state.settlements.every(c=>c.population<=(trustHousing[c.id]||0)),war:!!state.warfare?.wars?.length,relaxation:clothPenalty ? .16 : .035,clothShortage:clothPenalty>0,disorder:Object.values(state.unrest?.regions||{}).some(r=>r.strike||r.revolt)});
+      if(root.CivilTerritory?.resolveCollapses(state))return state;
+      disasterTick(state);
+      advanceInspiration(state);
       updateStage(state);
     }
     state.elapsed=finalElapsed;state.year=finalYear;
@@ -2109,7 +2385,7 @@
   }
 
   root.CivilEngine = {
-    VERSION, WORLD_SIZE, MAX_POLICY_CLAUSES, SYSTEM_INTERVALS,
+    expoStatus, VERSION, WORLD_SIZE, MAX_POLICY_CLAUSES, SYSTEM_INTERVALS,
     urbanState,planningPreview:urbanPlanningPreview,enactPlanning,urbanTick,beginUrbanUpgrade,satelliteVillage,transferUrbanJobs,
     notify:event,random,constructionCosts,constructionYears,constructionTimeFactor,foodPerResident:FOOD_PER_RESIDENT,knowledgeGainFactor:KNOWLEDGE_GAIN_FACTOR,harvest,automaticConstruction,settlementArchitecture,diplomacyReceptivity,
     updateForeign:(state,options)=>root.CivilNations?.schedule(state,options),
@@ -2132,10 +2408,10 @@
     buildings: buildingDefinitions,
     policies: policyDefinitions,
     reforms: reformDefinitions,
-    craftProducts,technologySummary,developmentFrontier,economicCapacity,tribalIntegrationOffer,queueDiplomacy,diplomacyTick,
+    craftProducts,technologySummary,developmentFrontier,inspiration,farmFactor,facilityLevel,economicCapacity,tribalIntegrationOffer,queueDiplomacy,diplomacyTick,
     planningPath, roundPlanningPaths, segmentPoints, segmentEdges, buildingContains, constructionPlanPreview, buildPlan, inheritedWall, startDelegatedConstruction, linearTypes, wallProtection,
     buildingBounds, constructionBounds, buildingTerrain, watersideSpec, watersideOrientation, snapWatersideSite, buildingsOverlap, occupiedBuildings, demolitionPreview, demolish, demolitionTick,
-    prosperityTrust, populationChange, populationLimits: POPULATION_LIMITS,
+    prosperityTrust, migrationGuidance, populationChange, populationLimits: POPULATION_LIMITS,
     create, tick, build, togglePolicy, reform, explore, settle, settlementPreview, generatedName,stats, setBudget,
     available, isExplored, historicalTags,
     costsFor,
@@ -2149,5 +2425,5 @@
     snapshot(state) { return JSON.parse(JSON.stringify(state)); }
   };
   root.CivilWarfare?.configure({event,random,defenseAt});
-  root.CivilLogistics?.configure({available});
+  root.CivilLogistics?.configure({available,getDefinition});
 })(typeof window !== 'undefined' ? window : globalThis);

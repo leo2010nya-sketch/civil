@@ -96,14 +96,14 @@
     const fields=out.filter(b=>b.type===type);if(!founding&&fields.length&&farms>fields.length)for(const b of fields)b.outputMultiplier=farms/fields.length;
     return out;
   }
-  function acquireCities(s,n,ids,reason){
+  function acquireCities(s,n,ids,reason,collapse=false){
     initialize(s);const cities=n.cities.filter(c=>ids.includes(c.id));if(!cities.length)return {ok:false,message:'目标城市已不属于对方。'};
-    const before=n.population,share=clamp(cities.reduce((v,c)=>v+c.population,0)/Math.max(1,before),0,1);
+    const before=n.population,share=collapse?1:clamp(cities.reduce((v,c)=>v+c.population,0)/Math.max(1,before),0,1);
     for(const[k,v]of Object.entries(n.resources)){const amount=v*share;n.resources[k]-=amount;s.resources[k]=(s.resources[k]||0)+amount;if(s.storage.base[k]!=null)s.storage.base[k]=Math.max(s.storage.base[k],s.resources[k]);}
     for(const c of cities){
       let id=c.id;if(s.settlements.some(p=>p.id===id))id='integrated-'+(++s.territory.serial);
       const home={id,name:c.name.replace(/(王国|帝国|共和国|公国|部族|氏族|联盟|自由邦|邦国|城邦|国家)$/,'').replace(/(城|地区)$/,'')+(c.population>=1000?'城':'地区'),x:c.x,y:c.y,population:c.population,level:c.population>=500?3:1,territoryRadius:Math.max(350,c.radius||220),integrationUntil:s.elapsed+25,acquiredFrom:n.name,architectureRegion:c.architectureRegion,satellite:c.satellite,parentId:c.parentId,urbanGrowth:c.urbanGrowth};
-      const assets=c.assets?.length?c.assets.map(b=>({...b,settlementId:id})):inheritedAssets(s,c,id);
+      const assets=collapse||c.assets?.length?(c.assets||[]).map(b=>({...b,settlementId:id})):inheritedAssets(s,c,id);
       for(const b of assets){if(s.buildings.some(p=>p.id===b.id))b.id='transferred-'+(++s.buildingSerial);s.buildings.push(b);}
       s.settlements.push(home);E().transferUrbanJobs(s,n,s,c.id,id);s.explored.push({x:c.x,y:c.y,radius:565});
       s.culture.regions[id]=c.cultureData||{tradition:70,cohesion:52,faith:{local:45,organized:50,secular:5},identity:c.name,festivalUntil:0,preservationUntil:0};
@@ -111,9 +111,17 @@
       root.CivilPolitics.initialize(s);s.unrest.regions[id].discontent=48;
     }
     n.cities=n.cities.filter(c=>!ids.includes(c.id));n.economy*=1-share;n.economyBaseline=Math.max(100,n.economy);normalize(n);n.foodStock=n.resources.food;
-    if(!n.cities.length)s.neighbors=s.neighbors.filter(p=>p!==n);
+    if(!n.cities.length){
+      s.neighbors=s.neighbors.filter(p=>p!==n);
+      for(const [key,r] of Object.entries(s.statecraft?.relations||{}))
+        if(r.a===n.id||r.b===n.id)delete s.statecraft.relations[key];
+      for(const war of s.warfare?.wars||[])if(war.participants){
+        for(const side of ['player','enemy'])war.participants[side]=war.participants[side].filter(id=>id!==n.id);
+        war.alliedForce=war.participants.enemy.reduce((sum,id)=>sum+Math.floor((s.neighbors.find(q=>q.id===id)?.population||0)*.045),0);
+      }
+    }
     s.population=s.settlements.reduce((v,c)=>v+c.population,0);root.CivilSociety.initialize(s);
-    record(s,cities.map(c=>c.name).join('、')+'纳入本国',reason+'。居民、公共储备与设施已转移；新地区需要逐步整合，原有政策重新扩散。',{x:cities[0].x,y:cities[0].y,nationId:n.id});
+    if(!collapse)record(s,cities.map(c=>c.name).join('、')+'纳入本国',reason+'。居民、公共储备与设施已转移；新地区需要逐步整合，原有政策重新扩散。',{x:cities[0].x,y:cities[0].y,nationId:n.id});
     return {ok:true,message:'领土与城市已转移',cities:cities.map(c=>c.id)};
   }
   function annexOffer(s,id){
@@ -131,10 +139,66 @@
   }
   function integrateTribe(){return false;}
   function tariffs(s,n){const rate=clamp(n.tariffRate+(n.tradeResponse?.offset||0),0,.3),t=n.commercialTreaty,active=t?.until>s.elapsed,allied=n.commercialAlliance?.until>s.elapsed;return {foreign:(allied||active&&t.beneficiary==='player')?Math.min(rate,.02):rate,domestic:(allied||active&&t.beneficiary==='neighbor')?Math.min(root.CivilStatecraft.taxRate(s,'customs'),.02):root.CivilStatecraft.taxRate(s,'customs')};}
-  function tick(s){initialize(s);for(const n of [...s.neighbors]){
+  function collapsed(n){
+    const base=n.initialPopulation??n.development?.initialPopulation;
+    const cities=n.settlements||n.cities;
+    const total=cities.reduce((sum,c)=>sum+c.population,0);
+    const residents=Math.min(n.population,total);
+    return residents<=0 || residents<base*.05;
+  }
+  function resolveCollapses(s){
+    if(s.ended)return true;
+    const countries=[s,...s.neighbors],fallen=countries.filter(collapsed);
+    if(!fallen.length)return false;
+    const living=countries.filter(n=>!fallen.includes(n));
+    // Choose all successors before borders move, excluding simultaneous collapses.
+    const transfers=fallen.map(n=>{
+      let owner=null,best=Infinity;
+      for(const candidate of living)for(const a of n.settlements||n.cities)for(const b of candidate.settlements||candidate.cities){
+        const distance=dist(a,b);
+        if(distance<best){owner=candidate;best=distance;}
+      }
+      return {n,owner};
+    });
+    for(const {n,owner} of transfers){
+      const cities=n.settlements||n.cities;
+      const total=cities.reduce((sum,c)=>sum+c.population,0);
+      if(total>n.population)for(const c of cities)c.population*=Math.max(0,n.population)/total;
+      const title=n.name+'灭亡',reason=owner?'居民不足建国人口的 5%，并入'+owner.name:'没有其他国家可以接收领土。';
+      if(owner===s){
+        acquireCities(s,n,cities.map(c=>c.id),reason,true);
+      }else if(owner){
+        for(const c of cities){
+          const city=n===s?{...c,assets:detachAssets(s,c),radius:c.territoryRadius||350,cultureData:s.culture.regions[c.id],formerPlayer:true}:c;
+          city.integrationUntil=s.elapsed+25;
+          owner.cities.push(city);
+          E().transferUrbanJobs(s,n,owner,c.id);
+        }
+        for(const [key,value] of Object.entries(n.resources)){
+          owner.resources[key]=(owner.resources[key]||0)+value;
+          if(owner.storage?.base[key]!=null)owner.storage.base[key]=Math.max(owner.storage.base[key],owner.resources[key]);
+          n.resources[key]=0;
+        }
+        owner.foodStock=owner.resources.food;
+        normalize(owner);
+      }
+      if(n===s){
+        s.ended={time:s.year,successor:owner?.name,successorId:owner?.id};
+        s.settlements=[];s.buildings=[];s.population=0;
+      }else{
+        s.neighbors=s.neighbors.filter(other=>other!==n);
+        for(const [key,r] of Object.entries(s.statecraft?.relations||{}))if(r.a===n.id||r.b===n.id)delete s.statecraft.relations[key];
+      }
+      s.warfare.wars=s.warfare.wars.filter(w=>n!==s&&w.nationId!==n.id);
+      if(!s.warfare.wars.some(w=>w.lastBattle?.running))s.warfare.battle.paused=false;
+      record(s,title,reason,{nationId:owner?.id});
+    }
+    return !!s.ended;
+  }
+  function tick(s){initialize(s);if(resolveCollapses(s))return;for(const n of [...s.neighbors]){
     if(n.annexation){const q=annexOffer(s,n.id);if(!q.eligible){n.annexation=null;n.annexCooldown=s.elapsed+10;record(s,'与'+n.name+'的兼并谈判中止',q.reasons.join('；')+'。前期组织与谈判支出已经耗用。',{nationId:n.id});}else if(s.elapsed-n.annexation.started>=n.annexation.years){const cityId=n.annexation.cityId||n.cities.at(-1)?.id;n.annexation=null;acquireCities(s,n,[cityId],'长期单城整合谈判完成');if(n.assimilation){n.assimilation.progress=0;n.assimilation.cityId=n.cities.at(-1)?.id;}n.annexCooldown=s.elapsed+12;}}
     if(!s.neighbors.includes(n))continue;
     if(s.elapsed>=n.expansion.nextAt){const target=s.neighbors.find(d=>d!==n&&E().tribalIntegrationOffer(n,d).eligible&&Math.hypot(n.x-d.x,n.y-d.y)<=650);if(target)integrateTribe(s,n,target);else expand(s,n);n.expansion.nextAt=s.elapsed+12+Math.floor(root.CivilTerrain.hash(n.expansion.serial,n.x,s.seed+9101)*10);}
   }}
-  root.CivilTerritory={initialize,tick,expand,normalize,releaseCity,acquireCities,annexOffer,annex,integrateTribe,tariffs,inheritedAssets};
+  root.CivilTerritory={resolveCollapses,initialize,tick,expand,normalize,releaseCity,acquireCities,annexOffer,annex,integrateTribe,tariffs,inheritedAssets};
 })(typeof window!=='undefined'?window:globalThis);

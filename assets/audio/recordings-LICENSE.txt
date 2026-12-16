@@ -1,0 +1,9 @@
+All source recordings below are CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+Local edits: excerpts, mono conversion, filtering, resampling, gain, loop crossfades and fades.
+
+wind.wav, river.wav — Park ambiences by Thimras
+https://opengameart.org/content/park-ambiences
+build.wav — Fast Hammer SFX (craft.ogg) by themightyglider and bart
+https://opengameart.org/content/fast-hammer-sfx
+seal.wav, stage.wav — Metal Impact Sounds (thud3.wav, bong1.wav) by Brian MacIntosh / BMacZero
+https://opengameart.org/content/metal-impact-sounds

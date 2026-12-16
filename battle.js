@@ -51,11 +51,15 @@ function key(x,y,cell){return Math.floor(x/cell)*4096+Math.floor(y/cell);}
 
 function createBattle(options={}){
   const field={...(options.field||FIELD)};
+  const terrainKind=options.terrainKind||'plain',defendingSide=options.defendingSide==='enemy'?SIDE_ENEMY:SIDE_PLAYER;
+  const terrainPace={hill:[.58,.84],forest:[.76,.9],urban:[.78,.92],plain:[1,1]}[terrainKind]||[1,1];
+  const terrainCover={hill:1.16,forest:1.1,urban:1.22,plain:1}[terrainKind]||1;
   const rng=mulberry32(seedOf(options.seed));
   const units=[];let id=0;
   const addGroup=(group,side)=>{
     const def=TYPES[group.type];
     if(!def)return;
+    const paceFactor=terrainPace[side===defendingSide?1:0];
     const count=Math.max(0,Math.floor(group.count||0));
     if(!count)return;
     const gap=spacing(group.type);
@@ -66,7 +70,7 @@ function createBattle(options={}){
       units.push({
         id:id++,side,type:'knight',def:k,squad:group.id??null,leader:true,
         x:clamp(group.x,k.radius,field.w-k.radius),y:clamp(group.y+gap*.53*Math.sqrt(count)*.25,k.radius,field.h-k.radius),
-        vx:0,vy:0,dx:0,dy:0,pace:k.pace,hp:maxHp,maxHp,
+        vx:0,vy:0,dx:0,dy:0,pace:k.pace*paceFactor,hp:maxHp,maxHp,
         attack:Math.round((s.attack||k.attack)*(.9+rng()*.2)*10)/10,
         speed:Math.min(.5,(s.speed||k.speed)*(.95+rng()*.1)),
         range:k.range,minRange:0,radius:k.radius,cooldown:k.cooldown,cd:rng()*k.cooldown,
@@ -86,7 +90,7 @@ function createBattle(options={}){
         id:id++,side,type:group.type,def,squad:group.id??null,
         x:clamp(group.x+ox+(rng()-.5)*4,def.radius,field.w-def.radius),
         y:clamp(group.y+oy+(rng()-.5)*4,def.radius,field.h-def.radius),
-        vx:0,vy:0,dx:0,dy:0,pace:def.pace,
+        vx:0,vy:0,dx:0,dy:0,pace:def.pace*paceFactor,
         hp:maxHp,maxHp,
         attack:Math.round(baseAttack*vary()*10)/10,
         speed:Math.min(.5,def.speed*(.95+rng()*.1)),
@@ -106,7 +110,7 @@ function createBattle(options={}){
   for(const u of units)escape(u,obstacles,field);
   const initial=[0,0];
   for(const u of units)initial[u.side]++;
-  return {field,units,obstacles,initial,time:0,tick:0,status:'running',result:null,events:[],
+  return {field,units,obstacles,initial,time:0,tick:0,status:'running',result:null,events:[],terrainKind,defendingSide,terrainCover,
     rng,buildHash:()=>buildHash(units)};
 }
 
@@ -273,7 +277,8 @@ function resolve(battle){
       battle.events.push({type:'dodge',x:t.x,y:t.y,side:t.side});
       continue;
     }
-    hits.set(t,(hits.get(t)||0)+dmg);
+    const cover=t.side===battle.defendingSide?battle.terrainCover:1;
+    hits.set(t,(hits.get(t)||0)+dmg/cover);
   }
   battle.attacks.length=0;
   for(const [t,dmg] of hits){
